@@ -57,7 +57,7 @@
     "kleur": "^4.1.5",
     "langchain": "^1.5.18",
     "langsmith": "^0.9.0",
-    "ws": "^8.21.3",
+    "ws": "^8.23.2",
     "yaml": "^2.8.4"
   },
   "optionalDependencies": {
