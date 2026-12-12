@@ -16,6 +16,7 @@ import {
   normalizeToolExpression,
   parseToolAlternatives
 } from './tool-rule-expressions.js';
+import { buildResourceCheckResults } from './resource-checks.js';
 
 export interface EvalResult {
   pass: boolean;
@@ -91,6 +92,7 @@ export function buildNotExecutedCheckResults(evalRules?: EvalRules): CheckResult
   for (const assertion of evalRules.agent_assertions ?? []) {
     results.push({ type: 'agent_check', label: assertion.label, status: 'not_executed' });
   }
+  results.push(...buildResourceCheckResults(evalRules, 'not_executed'));
   return results;
 }
 

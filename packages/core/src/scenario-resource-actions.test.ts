@@ -35,6 +35,14 @@ describe('scenarioDeclaresResourceChecks', () => {
         skill_constraints: { required_skills: [{ uri: SKILL, server: 'tracker' }] }
       })
     ).toBe(true);
+    expect(
+      scenarioDeclaresResourceChecks({
+        resource_constraints: { forbidden_resources: ['docs://a'] }
+      })
+    ).toBe(true);
+    expect(
+      scenarioDeclaresResourceChecks({ skill_constraints: { forbidden_skills: [SKILL] } })
+    ).toBe(true);
   });
 });
 

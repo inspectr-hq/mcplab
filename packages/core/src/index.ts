@@ -85,6 +85,12 @@ export {
   SCENARIO_LIST_RESOURCES_ACTION,
   SCENARIO_READ_RESOURCE_ACTION
 } from './scenario-resource-actions.js';
+export {
+  formatResourceCheckLabel,
+  isResourceCheckType,
+  normalizeResourceRef,
+  type ResourceCheckType
+} from './resource-checks.js';
 export type {
   McpCatalogDefinition,
   McpCatalogList,

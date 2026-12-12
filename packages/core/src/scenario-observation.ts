@@ -1,4 +1,5 @@
 import type {
+  CheckResult,
   EvalRules,
   ExecutionSource,
   ResourceAccess,
@@ -14,6 +15,7 @@ import {
   extractValues,
   type EvaluateScenarioWithAgentChecksOptions
 } from './eval.js';
+import { evaluateResourceChecks, isUnavailableResourceCheck } from './resource-checks.js';
 
 export interface ScenarioObservation {
   finalText: string;
@@ -41,8 +43,16 @@ export function deriveRunOutcome(
 ): RunOutcome {
   if (run.error) return 'error';
   if (run.check_results?.some((check) => check.status === 'failed')) return 'failed';
-  if (run.check_results?.some((check) => check.status === 'not_executed')) return 'incomplete';
+  if (run.check_results?.some(isIncompleteCheck)) return 'incomplete';
   return run.pass ? 'passed' : 'failed';
+}
+
+/**
+ * Checks that leave a run incomplete: skipped checks, and required resource or skill reads the
+ * execution source could not observe. Other not-evaluated checks do not affect the outcome.
+ */
+function isIncompleteCheck(check: Pick<CheckResult, 'type' | 'status'>): boolean {
+  return check.status === 'not_executed' || isUnavailableResourceCheck(check);
 }
 
 function observedRules(
@@ -93,10 +103,20 @@ export async function evaluateScenarioObservation({
     observation.executionSource === 'rover'
       ? buildNotEvaluatedCheckResults(unobservedToolRules(scenario.eval))
       : buildNotExecutedCheckResults(unobservedToolRules(scenario.eval));
-  const checkResults = [...evaluated.check_results, ...(hasToolTelemetry ? [] : unobservedChecks)];
-  const outcome: RunOutcome = evaluated.failures.length
+  const resourceChecks = evaluateResourceChecks(
+    scenario.eval,
+    observation.resourceAccesses,
+    scenario.servers
+  );
+  const failures = [...evaluated.failures, ...resourceChecks.failures];
+  const checkResults = [
+    ...evaluated.check_results,
+    ...resourceChecks.check_results,
+    ...(hasToolTelemetry ? [] : unobservedChecks)
+  ];
+  const outcome: RunOutcome = failures.length
     ? 'failed'
-    : checkResults.some((check) => check.status === 'not_executed')
+    : checkResults.some(isIncompleteCheck)
       ? 'incomplete'
       : 'passed';
   const toolUsage: Record<string, number> = {};
@@ -107,7 +127,7 @@ export async function evaluateScenarioObservation({
     request_id: observation.requestId,
     pass: outcome === 'passed',
     outcome,
-    failures: evaluated.failures,
+    failures,
     check_results: checkResults,
     tool_calls: toolSequence,
     tool_call_count: toolSequence.length,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateScenarioObservation } from './scenario-observation.js';
+import { deriveRunOutcome, evaluateScenarioObservation } from './scenario-observation.js';
+import { buildNotExecutedCheckResults } from './eval.js';
 
 describe('evaluateScenarioObservation', () => {
   it('marks tool checks not evaluated when telemetry is absent for a normal run', async () => {
@@ -81,5 +82,137 @@ describe('evaluateScenarioObservation', () => {
 
     expect(result.outcome).toBe('failed');
     expect(result.check_results?.[0]?.status).toBe('failed');
+  });
+
+  describe('resource and skill checks', () => {
+    const SKILL = 'skill://issue-triage/SKILL.md';
+    const scenario = {
+      id: 'triage',
+      servers: ['tracker'],
+      prompt: 'Triage the issue',
+      eval: {
+        skill_constraints: { required_skills: [SKILL] },
+        response_assertions: [{ type: 'contains' as const, value: 'routed' }]
+      }
+    };
+    const timing = {
+      startedAt: '2026-09-08T10:00:00.000Z',
+      completedAt: '2026-09-08T10:00:01.000Z'
+    };
+    const skillRead = {
+      server: 'tracker',
+      method: 'resources/read' as const,
+      uri: SKILL,
+      ok: true,
+      contents: 1,
+      has_text: true
+    };
+
+    it('passes when the observed run read the skill instructions', async () => {
+      const result = await evaluateScenarioObservation({
+        scenario,
+        observation: {
+          finalText: 'Issue routed.',
+          toolCalls: [],
+          resourceAccesses: [skillRead],
+          executionSource: 'mcplab',
+          ...timing
+        }
+      });
+      expect(result.outcome).toBe('passed');
+      expect(result.check_results).toContainEqual(
+        expect.objectContaining({ type: 'required_skill', status: 'passed' })
+      );
+    });
+
+    it('fails an observed run that never read the skill', async () => {
+      const result = await evaluateScenarioObservation({
+        scenario,
+        observation: {
+          finalText: 'Issue routed.',
+          toolCalls: [],
+          resourceAccesses: [],
+          executionSource: 'mcplab',
+          ...timing
+        }
+      });
+      expect(result.outcome).toBe('failed');
+      expect(result.failures).toEqual([`Required skill not read: ${SKILL}`]);
+    });
+
+    it('marks a browser-only run incomplete when the read cannot be observed', async () => {
+      const result = await evaluateScenarioObservation({
+        scenario,
+        observation: { finalText: 'Issue routed.', executionSource: 'rover', ...timing }
+      });
+      expect(result.outcome).toBe('incomplete');
+      expect(result.pass).toBe(false);
+      expect(result.check_results).toContainEqual(
+        expect.objectContaining({
+          type: 'required_skill',
+          status: 'not_evaluated',
+          reason: expect.stringContaining('Resource read telemetry')
+        })
+      );
+    });
+
+    it('reports another failing check over an unavailable read', async () => {
+      const result = await evaluateScenarioObservation({
+        scenario,
+        observation: { finalText: 'Nothing done.', executionSource: 'rover', ...timing }
+      });
+      expect(result.outcome).toBe('failed');
+    });
+
+    it('keeps a passing read isolated to its own run', async () => {
+      const [withRead, withoutRead] = await Promise.all([
+        evaluateScenarioObservation({
+          scenario,
+          observation: {
+            finalText: 'Issue routed.',
+            resourceAccesses: [skillRead],
+            executionSource: 'mcplab',
+            ...timing
+          }
+        }),
+        evaluateScenarioObservation({
+          scenario,
+          runIndex: 1,
+          observation: {
+            finalText: 'Issue routed.',
+            resourceAccesses: [],
+            executionSource: 'mcplab',
+            ...timing
+          }
+        })
+      ]);
+      expect([withRead.outcome, withoutRead.outcome]).toEqual(['passed', 'failed']);
+    });
+
+    it('lists the checks as not executed when the run ends before evaluation', () => {
+      const checks = buildNotExecutedCheckResults(scenario.eval);
+      expect(checks).toContainEqual(
+        expect.objectContaining({ type: 'required_skill', status: 'not_executed' })
+      );
+      expect(deriveRunOutcome({ pass: false, check_results: checks })).toBe('incomplete');
+    });
+
+    it('derives incomplete for persisted runs with an unavailable read only', () => {
+      expect(
+        deriveRunOutcome({
+          pass: false,
+          check_results: [
+            { type: 'response_contains', label: 'x', status: 'passed' },
+            { type: 'required_resource', label: 'y', status: 'not_evaluated' }
+          ]
+        })
+      ).toBe('incomplete');
+      expect(
+        deriveRunOutcome({
+          pass: true,
+          check_results: [{ type: 'required_tool', label: 'z', status: 'not_evaluated' }]
+        })
+      ).toBe('passed');
+    });
   });
 });

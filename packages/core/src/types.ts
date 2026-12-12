@@ -694,16 +694,22 @@ export interface EvalRules {
   skill_constraints?: SkillConstraints;
 }
 
-/** An exact resource URI, optionally qualified by the server that must serve it. */
-export type RequiredResourceRef = string | { uri: string; server?: string };
+/** An exact resource URI, optionally qualified by the server that serves it. */
+export type ResourceRef = string | { uri: string; server?: string };
 
 export interface ResourceConstraints {
-  required_resources?: RequiredResourceRef[];
+  /** Each entry needs a successful read that returns content. */
+  required_resources?: ResourceRef[];
+  /** Any read request for an entry fails the check. */
+  forbidden_resources?: ResourceRef[];
 }
 
+/** Entries are exact `SKILL.md` instruction URIs, including any namespace. */
 export interface SkillConstraints {
-  /** Exact `SKILL.md` instruction URIs, including any namespace. */
-  required_skills?: RequiredResourceRef[];
+  /** Each entry needs a successful read that returns nonempty text. */
+  required_skills?: ResourceRef[];
+  /** Any read request for an entry fails the check. */
+  forbidden_skills?: ResourceRef[];
 }
 
 /** One MCP resource list or read the agent requested during a run. */

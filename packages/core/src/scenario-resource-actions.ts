@@ -19,7 +19,9 @@ const MAX_LISTED_ITEMS = 200;
 export function scenarioDeclaresResourceChecks(rules: EvalRules | undefined): boolean {
   return Boolean(
     rules?.resource_constraints?.required_resources?.length ||
-    rules?.skill_constraints?.required_skills?.length
+    rules?.resource_constraints?.forbidden_resources?.length ||
+    rules?.skill_constraints?.required_skills?.length ||
+    rules?.skill_constraints?.forbidden_skills?.length
   );
 }
 
