@@ -724,6 +724,75 @@ describe('runAgentScenario resource reads', () => {
     ]);
   });
 
+  it('records requested reads as failed when request headers cannot be resolved', async () => {
+    openAiCreate
+      .mockReset()
+      .mockResolvedValueOnce({
+        choices: [
+          {
+            message: {
+              content: '',
+              tool_calls: [
+                {
+                  id: 'call-action',
+                  type: 'function',
+                  function: {
+                    name: 'read_mcp_resource',
+                    arguments: JSON.stringify({ server: 'tracker', uri: SKILL })
+                  }
+                },
+                {
+                  id: 'call-tool',
+                  type: 'function',
+                  function: { name: 'read_resource', arguments: JSON.stringify({ uri: SKILL }) }
+                }
+              ]
+            }
+          }
+        ]
+      })
+      .mockResolvedValueOnce(finalTurn);
+    const mcp = {
+      listTools: vi.fn().mockResolvedValue([readResourceTool]),
+      getServerFeatures: vi.fn().mockReturnValue({ tools: true, resources: true, prompts: false }),
+      readResource: vi.fn(),
+      callTool: vi.fn()
+    };
+    const resolveServerRequestHeaders = vi
+      .fn()
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error('token expired'));
+    const run = await runAgentScenario({
+      scenario: {
+        id: 'forbidden',
+        prompt: 'Triage',
+        servers: ['tracker'],
+        agent: 'agent',
+        eval: { skill_constraints: { forbidden_skills: [SKILL] } }
+      } as any,
+      agent,
+      mcp: mcp as any,
+      resolveServerRequestHeaders,
+      maxTurns: 2
+    });
+
+    expect(mcp.readResource).not.toHaveBeenCalled();
+    expect(mcp.callTool).not.toHaveBeenCalled();
+    const error = 'Failed to resolve MCP auth headers: token expired';
+    expect(run.resourceAccesses).toEqual([
+      { server: 'tracker', method: 'resources/read', uri: SKILL, ok: false, error },
+      { server: 'tracker', method: 'resources/read', uri: SKILL, via: 'tool', ok: false, error }
+    ]);
+    const { evaluateResourceChecks } = await import('./resource-checks.js');
+    expect(
+      evaluateResourceChecks(
+        { skill_constraints: { forbidden_skills: [SKILL] } },
+        run.resourceAccesses,
+        ['tracker']
+      ).check_results[0].status
+    ).toBe('failed');
+  });
+
   it('rejects a server tool that clashes with a resource action name', async () => {
     const mcp = {
       listTools: vi.fn().mockResolvedValue([{ name: 'read_mcp_resource' }]),

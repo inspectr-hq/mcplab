@@ -43,11 +43,6 @@ export function isResourceCheckType(type: string): type is ResourceCheckType {
   return RESOURCE_CHECK_TYPES.has(type);
 }
 
-/** A resource or skill check the execution source could not observe; such a run is incomplete. */
-export function isUnavailableResourceCheck(check: Pick<CheckResult, 'type' | 'status'>): boolean {
-  return isResourceCheckType(check.type) && check.status === 'not_evaluated';
-}
-
 /** Forbidden entries come first, matching the order of tool constraint checks. */
 function resourceRules(rules: EvalRules | undefined): ResourceRule[] {
   const entries: Array<[ResourceCheckType, ResourceRef[] | undefined]> = [

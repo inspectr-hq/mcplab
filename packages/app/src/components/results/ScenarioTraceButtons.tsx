@@ -32,7 +32,15 @@ export function ScenarioTraceButtons({
   const origins = scenario.inspectrOrigins ?? [];
   const langfuseItems: RunTraceItem[] = scenario.runs.flatMap((run) => {
     const url = run.requestId ? langfuseTraceUrls?.[run.requestId] : undefined;
-    return url ? [{ key: url, label: runLabel(run.runIndex), open: () => void window.open(url, '_blank', 'noopener,noreferrer') }] : [];
+    return url
+      ? [
+          {
+            key: url,
+            label: runLabel(run.runIndex),
+            open: () => void window.open(url, '_blank', 'noopener,noreferrer')
+          }
+        ]
+      : [];
   });
   const inspectrItems: RunTraceItem[] = origins.flatMap((origin) =>
     scenario.runs.flatMap((run) => {
@@ -51,11 +59,7 @@ export function ScenarioTraceButtons({
 
   return (
     <>
-      <RunTraceButton
-        name="Langfuse trace"
-        title="Open the Langfuse trace"
-        items={langfuseItems}
-      />
+      <RunTraceButton name="Langfuse trace" title="Open the Langfuse trace" items={langfuseItems} />
       <RunTraceButton
         name="LangSmith trace"
         title="Open the LangSmith trace"

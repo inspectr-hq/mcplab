@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildResourceCheckResults,
   evaluateResourceChecks,
-  formatResourceCheckLabel,
-  isUnavailableResourceCheck
+  formatResourceCheckLabel
 } from './resource-checks.js';
 import type { EvalRules, ResourceAccess } from './types.js';
 
@@ -72,7 +71,6 @@ describe('evaluateResourceChecks', () => {
     expect(check_results).toEqual([
       expect.objectContaining({ type: 'required_skill', status: 'not_evaluated' })
     ]);
-    expect(isUnavailableResourceCheck(check_results[0])).toBe(true);
   });
 
   it('fails an observed run without reads', () => {
@@ -237,7 +235,10 @@ describe('evaluateResourceChecks', () => {
 
     it('reports forbidden entries as unavailable without telemetry', () => {
       const [check] = evaluateResourceChecks(forbidden, undefined, servers).check_results;
-      expect(isUnavailableResourceCheck(check)).toBe(true);
+      expect(check).toMatchObject({
+        status: 'not_evaluated',
+        reason: 'Resource read telemetry is not available for this execution source.'
+      });
     });
   });
 });

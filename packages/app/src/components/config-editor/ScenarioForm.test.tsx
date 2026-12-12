@@ -148,7 +148,7 @@ describe('ScenarioForm checks editor', () => {
 
     fireEvent.click(screen.getAllByRole('combobox')[1]);
     fireEvent.click(screen.getByText('Required Skill'));
-    const uri = screen.getByRole('textbox', { name: 'Resource URI' });
+    const uri = screen.getByRole('combobox', { name: 'Resource URI' });
     const add = () => screen.getAllByRole('button', { name: 'Add' })[0];
     fireEvent.change(uri, { target: { value: 'skill://issue-triage/routing.md' } });
     expect(add()).toBeDisabled();
@@ -161,6 +161,66 @@ describe('ScenarioForm checks editor', () => {
     const updated = onChange.mock.calls.at(-1)?.[0] as Scenario[];
     expect(updated[0]?.evalRules).toEqual([
       { type: 'required_skill', value: 'skill://issue-triage/SKILL.md', server: 'tracker' }
+    ]);
+  });
+
+  it('suggests skill and resource URIs from the selected servers', async () => {
+    const resource = (uri: string) => ({ uri, name: uri });
+    mockSource.discoverToolsForAnalysis.mockResolvedValue({
+      servers: [
+        {
+          tools: [],
+          catalog: {
+            resources: {
+              status: 'ready',
+              items: [
+                resource('skill://issue-triage/SKILL.md'),
+                resource('skill://issue-triage/_manifest'),
+                resource('skill://issue-triage/routing.md')
+              ]
+            },
+            resourceTemplates: { status: 'ready', items: [] },
+            prompts: { status: 'unsupported' }
+          }
+        }
+      ]
+    });
+    const onChange = vi.fn();
+    render(
+      <ScenarioForm
+        scenarios={[{ ...baseScenario(), serverIds: ['tracker'] }]}
+        agents={[] as AgentConfig[]}
+        servers={
+          [
+            { id: 'tracker', name: 'Tracker', transport: 'streamable-http', url: 'https://x/mcp' }
+          ] as ServerConfig[]
+        }
+        onChange={onChange}
+      />
+    );
+
+    fireEvent.click(screen.getAllByRole('combobox')[1]);
+    fireEvent.click(screen.getByText('Required Skill'));
+    fireEvent.click(screen.getByRole('button', { name: 'Load skill suggestions' }));
+    await waitFor(() =>
+      expect(mockSource.discoverToolsForAnalysis).toHaveBeenCalledWith({
+        serverNames: ['tracker'],
+        includeCatalog: true
+      })
+    );
+    const skills = await screen.findByRole('listbox', { name: 'Available skills' });
+    expect(
+      within(skills)
+        .getAllByRole('option')
+        .map((option) => option.textContent)
+    ).toEqual(['skill://issue-triage/SKILL.md']);
+    fireEvent.click(within(skills).getByRole('option', { name: 'skill://issue-triage/SKILL.md' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add' })[0]);
+
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    const updated = onChange.mock.calls.at(-1)?.[0] as Scenario[];
+    expect(updated[0]?.evalRules).toEqual([
+      { type: 'required_skill', value: 'skill://issue-triage/SKILL.md' }
     ]);
   });
 
@@ -177,7 +237,7 @@ describe('ScenarioForm checks editor', () => {
 
     fireEvent.click(screen.getAllByRole('combobox')[1]);
     fireEvent.click(screen.getByText('Forbidden Resource'));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Resource URI' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Resource URI' }), {
       target: { value: 'docs://internal' }
     });
     fireEvent.click(screen.getAllByRole('button', { name: 'Add' })[0]);

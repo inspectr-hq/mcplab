@@ -5,7 +5,6 @@ const meta = { title: 'Screens/Execution/Compare Evaluations/Result Details' } s
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const path =
-  '/compare/results?left=20261123-085348-013&right=20261123-085348-013';
+const path = '/compare/results?left=20261123-085348-013&right=20261123-085348-013';
 export const Populated: Story = screenStory(path, true);
 export const Empty: Story = screenStory(path, false);

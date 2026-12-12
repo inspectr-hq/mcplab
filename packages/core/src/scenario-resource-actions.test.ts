@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   createScenarioResourceActions,
   executeScenarioResourceAction,
+  failedScenarioResourceAccesses,
   observeServerResourceTool,
   scenarioDeclaresResourceChecks,
   scenarioResourceActionServers
@@ -178,6 +179,27 @@ describe('executeScenarioResourceAction', () => {
         { mcp, servers: ['a'], requestHeadersFor, signal: controller.signal }
       )
     ).rejects.toBe(abort);
+  });
+});
+
+describe('failedScenarioResourceAccesses', () => {
+  it('records requested reads and lists that could not run', () => {
+    expect(
+      failedScenarioResourceAccesses('read_mcp_resource', { server: 'a', uri: SKILL }, ['a'], 'x')
+    ).toEqual([{ server: 'a', method: 'resources/read', uri: SKILL, ok: false, error: 'x' }]);
+    expect(failedScenarioResourceAccesses('list_mcp_resources', {}, ['a', 'b'], 'x')).toEqual([
+      { server: 'a', method: 'resources/list', ok: false, error: 'x' },
+      { server: 'b', method: 'resources/list', ok: false, error: 'x' }
+    ]);
+  });
+
+  it('records nothing for invalid arguments, as a normal call would', () => {
+    expect(
+      failedScenarioResourceAccesses('read_mcp_resource', { server: 'z', uri: SKILL }, ['a'], 'x')
+    ).toEqual([]);
+    expect(
+      failedScenarioResourceAccesses('read_mcp_resource', { server: 'a' }, ['a'], 'x')
+    ).toEqual([]);
   });
 });
 

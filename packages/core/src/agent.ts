@@ -25,6 +25,7 @@ import type { McpClientManager } from './mcp.js';
 import {
   createScenarioResourceActions,
   executeScenarioResourceAction,
+  failedScenarioResourceAccesses,
   isScenarioResourceAction,
   observeServerResourceTool,
   scenarioDeclaresResourceChecks,
@@ -453,11 +454,29 @@ export async function runAgentScenario(params: {
         let result: any;
         if (perTurnHeaderResolveError) {
           ok = false;
-          result = {
-            error: `Failed to resolve MCP auth headers: ${String(
-              (perTurnHeaderResolveError as any)?.message ?? perTurnHeaderResolveError
-            )}`
-          };
+          const error = `Failed to resolve MCP auth headers: ${String(
+            (perTurnHeaderResolveError as any)?.message ?? perTurnHeaderResolveError
+          )}`;
+          result = { error };
+          // The agent still requested these reads; record them so read checks see the attempt.
+          if (resourceAction) {
+            resourceAccesses.push(
+              ...failedScenarioResourceAccesses(
+                toolCall.name,
+                toolCall.arguments,
+                resourceServers,
+                error
+              )
+            );
+          } else {
+            const access = observeServerResourceTool(
+              resolved.server,
+              serverTools.get(resolved.server) ?? [],
+              toolCall,
+              { ok: false, error }
+            );
+            if (access) resourceAccesses.push(access);
+          }
         } else if (resourceAction) {
           const outcome = await executeScenarioResourceAction(toolCall.name, toolCall.arguments, {
             mcp,

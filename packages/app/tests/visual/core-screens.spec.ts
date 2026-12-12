@@ -1,9 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
-const cliVersion = (JSON.parse(
-  readFileSync(new URL('../../../cli/package.json', import.meta.url), 'utf8')
-) as { version: string }).version;
+const cliVersion = (
+  JSON.parse(readFileSync(new URL('../../../cli/package.json', import.meta.url), 'utf8')) as {
+    version: string;
+  }
+).version;
 
 const screens = [
   'screens-home-dashboard--populated',

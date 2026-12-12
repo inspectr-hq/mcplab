@@ -384,7 +384,7 @@ run_defaults:
 - **`skill_constraints`** - Which skills' instructions must/must not be read
   - `required_skills`: `SKILL.md` URIs (for example `skill://issue-triage/SKILL.md`) the agent must read with nonempty text
   - `forbidden_skills`: `SKILL.md` URIs the agent must not request to read
-  - Entries accept the same `{ uri, server }` form. MCPLab offers the agent read-only resource actions only in scenarios that declare one of these checks. When an execution source cannot observe resource reads (for example browser runs), the checks are not evaluated and the run is incomplete unless another check fails.
+  - Entries accept the same `{ uri, server }` form. MCPLab offers the agent read-only resource actions only in scenarios that declare one of these checks. When an execution source cannot observe resource reads (for example browser runs), the checks are `not_evaluated` and do not affect the run outcome, like tool checks.
 
 - **`tool_sequence`** - Ordered tool list that must appear in the run in the same order
   - Example: `["search", "analyze"]` passes when the run contains `search` before `analyze`, even if other tools happen in between

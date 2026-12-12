@@ -255,7 +255,11 @@ export const demoResult: EvalResult = {
           duration: 6898,
           extractedValues: { current_temperature: '11', city_mentioned: 'Paris' },
           failureReasons: [],
-          checkResults: checkResults.map(([type, label]) => ({ type, label, status: 'passed' as const }))
+          checkResults: checkResults.map(([type, label]) => ({
+            type,
+            label,
+            status: 'passed' as const
+          }))
         }
       ],
       passRate: 1,
@@ -448,7 +452,10 @@ const suiteResult: EvalResult = {
     suiteScenarioResults.reduce((total, result) => total + result.avgToolCalls, 0) / suiteTotalRuns,
   avgLatency:
     suiteScenarioResults.reduce((total, result) => total + result.avgLatency, 0) / suiteTotalRuns,
-  totalDurationMs: suiteScenarioResults.reduce((total, result) => total + result.totalDurationMs, 0),
+  totalDurationMs: suiteScenarioResults.reduce(
+    (total, result) => total + result.totalDurationMs,
+    0
+  ),
   totalToolDurationMs: suiteScenarioResults.reduce(
     (total, result) => total + result.totalToolDurationMs,
     0
@@ -620,16 +627,18 @@ export const sourceFor = (
           onEvent({ type: 'connected', ts: date, payload: { message: 'Storybook fixture' } });
           return () => {};
         };
-      if (String(property).startsWith('subscribe'))
-        return () => () => {};
+      if (String(property).startsWith('subscribe')) return () => () => {};
       if (property === 'getRunQueue')
-        return async () => hasRunningQueue ? runningQueue : ({
-          active: null,
-          active_jobs: [],
-          admitting_jobs: [],
-          queued: [],
-          evaluations: []
-        });
+        return async () =>
+          hasRunningQueue
+            ? runningQueue
+            : {
+                active: null,
+                active_jobs: [],
+                admitting_jobs: [],
+                queued: [],
+                evaluations: []
+              };
       if (property === 'listResults')
         return async () => (populated ? (isDashboard ? dashboardResults : demoResults) : []);
       if (property === 'listRunSummaries')
@@ -657,8 +666,7 @@ export const sourceFor = (
             ? (isDashboard ? dashboardResults : demoResults).find((result) => result.id === id)
             : undefined;
       if (property === 'getLatestPassRatesByConfigIds')
-        return async () =>
-          populated ? { [demoConfig.id]: 1, [demoConfigSuite.id]: 1 } : {};
+        return async () => (populated ? { [demoConfig.id]: 1, [demoConfigSuite.id]: 1 } : {});
       if (property === 'health') return async () => ({ ok: true, version: demoVersion, mcp: {} });
       if (String(property).startsWith('list')) return async () => [];
       if (String(property).startsWith('get')) return async () => undefined;

@@ -225,7 +225,9 @@ describe('Results', () => {
         sourceMock.listRunSummaries.mock.calls.some((call) => call[0]?.passStatus === 'not_passed')
       ).toBe(true);
     });
-    const params = new URLSearchParams(screen.getByTestId('current-search-params').textContent ?? '');
+    const params = new URLSearchParams(
+      screen.getByTestId('current-search-params').textContent ?? ''
+    );
     expect(params.get('time_filter')).toBe('last');
     expect(params.get('time_preset')).toBe('30min');
     expect(params.get('pass_status')).toBe('not_passed');

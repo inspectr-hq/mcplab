@@ -1,5 +1,4 @@
 import type {
-  CheckResult,
   EvalRules,
   ExecutionSource,
   ResourceAccess,
@@ -15,7 +14,7 @@ import {
   extractValues,
   type EvaluateScenarioWithAgentChecksOptions
 } from './eval.js';
-import { evaluateResourceChecks, isUnavailableResourceCheck } from './resource-checks.js';
+import { evaluateResourceChecks } from './resource-checks.js';
 
 export interface ScenarioObservation {
   finalText: string;
@@ -43,16 +42,8 @@ export function deriveRunOutcome(
 ): RunOutcome {
   if (run.error) return 'error';
   if (run.check_results?.some((check) => check.status === 'failed')) return 'failed';
-  if (run.check_results?.some(isIncompleteCheck)) return 'incomplete';
+  if (run.check_results?.some((check) => check.status === 'not_executed')) return 'incomplete';
   return run.pass ? 'passed' : 'failed';
-}
-
-/**
- * Checks that leave a run incomplete: skipped checks, and required resource or skill reads the
- * execution source could not observe. Other not-evaluated checks do not affect the outcome.
- */
-function isIncompleteCheck(check: Pick<CheckResult, 'type' | 'status'>): boolean {
-  return check.status === 'not_executed' || isUnavailableResourceCheck(check);
 }
 
 function observedRules(
@@ -116,7 +107,7 @@ export async function evaluateScenarioObservation({
   ];
   const outcome: RunOutcome = failures.length
     ? 'failed'
-    : checkResults.some(isIncompleteCheck)
+    : checkResults.some((check) => check.status === 'not_executed')
       ? 'incomplete'
       : 'passed';
   const toolUsage: Record<string, number> = {};

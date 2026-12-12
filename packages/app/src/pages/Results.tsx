@@ -585,9 +585,7 @@ const Results = () => {
       passStatusFilter === 'all'
         ? results
         : results.filter((run) =>
-            passStatusFilter === 'passed'
-              ? run.overallPassRate === 1
-              : run.overallPassRate !== 1
+            passStatusFilter === 'passed' ? run.overallPassRate === 1 : run.overallPassRate !== 1
           );
     const scenarioFiltered =
       scenarioFilter === 'all'
@@ -1411,14 +1409,16 @@ const Results = () => {
                                     </DropdownMenuItem>
                                   )
                                 )}
-                                {Object.entries(item.run.langfuseTraceUrls ?? {}).map(([requestId, url]) => (
-                                  <DropdownMenuItem key={`langfuse-${requestId}`} asChild>
-                                    <a href={url} target="_blank" rel="noreferrer">
-                                      <ExternalLink className="mr-2 h-3.5 w-3.5" />
-                                      Langfuse trace
-                                    </a>
-                                  </DropdownMenuItem>
-                                ))}
+                                {Object.entries(item.run.langfuseTraceUrls ?? {}).map(
+                                  ([requestId, url]) => (
+                                    <DropdownMenuItem key={`langfuse-${requestId}`} asChild>
+                                      <a href={url} target="_blank" rel="noreferrer">
+                                        <ExternalLink className="mr-2 h-3.5 w-3.5" />
+                                        Langfuse trace
+                                      </a>
+                                    </DropdownMenuItem>
+                                  )
+                                )}
                                 <DropdownMenuItem>
                                   <Download className="mr-2 h-3.5 w-3.5" />
                                   Export JSON

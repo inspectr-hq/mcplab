@@ -30,6 +30,35 @@ const triageScenario: Scenario = {
   extractRules: []
 };
 
+const catalogResource = (uri: string) => ({ uri, name: uri });
+
+/** Fixture source whose discovery returns a skill catalog, so suggestions need no network. */
+const catalogSource = Object.assign(Object.create(sourceFor(true)), {
+  discoverToolsForAnalysis: async () => ({
+    servers: [
+      {
+        serverName: 'issue-tracker',
+        tools: [],
+        warnings: [],
+        catalog: {
+          resources: {
+            status: 'ready',
+            items: [
+              catalogResource('skill://issue-triage/SKILL.md'),
+              catalogResource('skill://issue-triage/_manifest'),
+              catalogResource('skill://issue-triage/routing.md'),
+              catalogResource('skill://billing/SKILL.md'),
+              catalogResource('skill://billing/_manifest')
+            ]
+          },
+          resourceTemplates: { status: 'ready', items: [] },
+          prompts: { status: 'unsupported' }
+        }
+      }
+    ]
+  })
+});
+
 function ChecksEditor({
   scenario,
   onChange
@@ -46,7 +75,7 @@ function ChecksEditor({
             mode: 'workspace',
             connection: 'connected',
             version: demoVersion,
-            source: sourceFor(true)
+            source: catalogSource
           }}
         >
           <ScenarioForm
@@ -85,7 +114,7 @@ export const AddRequiredSkill: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(canvas.getAllByRole('combobox')[1]);
     await userEvent.click(await canvas.findByRole('option', { name: 'Required Skill' }));
-    const uri = canvas.getByRole('textbox', { name: 'Resource URI' });
+    const uri = canvas.getByRole('combobox', { name: 'Resource URI' });
     const add = () => canvas.getAllByRole('button', { name: 'Add' })[0];
 
     await userEvent.type(uri, 'skill://issue-triage/routing.md');
@@ -101,5 +130,27 @@ export const AddRequiredSkill: Story = {
       })
     ]);
     await expect(canvas.getByText('Required Skill')).toBeVisible();
+  }
+};
+
+export const SuggestSkillFromServer: Story = {
+  args: { scenario: { ...triageScenario, evalRules: [] } },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getAllByRole('combobox')[1]);
+    await userEvent.click(await canvas.findByRole('option', { name: 'Required Skill' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Load skill suggestions' }));
+
+    const skills = await canvas.findByRole('listbox', { name: 'Available skills' });
+    await expect(skills).toBeVisible();
+    await userEvent.click(await canvas.findByRole('option', { name: 'skill://billing/SKILL.md' }));
+    await expect(canvas.getByRole('combobox', { name: 'Resource URI' })).toHaveValue(
+      'skill://billing/SKILL.md'
+    );
+    await userEvent.click(canvas.getAllByRole('button', { name: 'Add' })[0]);
+    await expect(args.onChange).toHaveBeenCalledWith([
+      expect.objectContaining({
+        evalRules: [{ type: 'required_skill', value: 'skill://billing/SKILL.md' }]
+      })
+    ]);
   }
 };

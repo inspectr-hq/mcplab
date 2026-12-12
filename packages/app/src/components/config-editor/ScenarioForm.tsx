@@ -54,9 +54,12 @@ import { RunConversationPreview } from '@/components/results/RunConversationPrev
 import { EvalRuleLabel } from '@/components/results/EvalRuleLabel';
 import {
   RESOURCE_RULE_OPTIONS,
+  collectResourceSuggestions,
   isAddableResourceUri,
   isResourceRuleType,
-  resourceUriPlaceholder
+  isSkillRuleType,
+  resourceUriPlaceholder,
+  type ResourceSuggestions
 } from '@/lib/resource-rules';
 import { useDataSource } from '@/contexts/useDataSource';
 import {
@@ -108,11 +111,6 @@ function RuleTypeSelect({
       <SelectContent>
         <SelectItem value="required_tool">Required Tool</SelectItem>
         <SelectItem value="forbidden_tool">Forbidden Tool</SelectItem>
-        {RESOURCE_RULE_OPTIONS.map((option) => (
-          <SelectItem key={option.type} value={option.type}>
-            {option.label}
-          </SelectItem>
-        ))}
         {!hideToolSequence && <SelectItem value="tool_sequence">Tool Sequence</SelectItem>}
         <SelectItem value="agent_check">Judge Agent</SelectItem>
         <SelectItem value="response_contains">Text contains</SelectItem>
@@ -130,6 +128,11 @@ function RuleTypeSelect({
         <SelectItem value="response_jsonpath">JSONPath (optional equals)</SelectItem>
         <SelectItem value="response_jsonpath_exists">JSONPath exists</SelectItem>
         <SelectItem value="response_jsonpath_not_exists">JSONPath not exists</SelectItem>
+        {RESOURCE_RULE_OPTIONS.map((option) => (
+          <SelectItem key={option.type} value={option.type}>
+            {option.label}
+          </SelectItem>
+        ))}
       </SelectContent>
     </Select>
   );
@@ -302,6 +305,9 @@ function ScenarioCard({
   const [agentCheckEditorOpen, setAgentCheckEditorOpen] = useState(false);
   const [valueRuleEditingRule, setValueRuleEditingRule] = useState<EvalRule | null>(null);
   const [availableToolNames, setAvailableToolNames] = useState<string[] | null>(null);
+  const [resourceSuggestions, setResourceSuggestions] = useState<ResourceSuggestions | null>(null);
+  const [resourceSuggestionsLoading, setResourceSuggestionsLoading] = useState(false);
+  const [resourceSuggestionsError, setResourceSuggestionsError] = useState<string | null>(null);
   const [toolNamesLoading, setToolNamesLoading] = useState(false);
   const [toolNamesError, setToolNamesError] = useState<string | null>(null);
   const [newExtractName, setNewExtractName] = useState('');
@@ -715,6 +721,8 @@ function ScenarioCard({
   useEffect(() => {
     setAvailableToolNames(null);
     setToolNamesError(null);
+    setResourceSuggestions(null);
+    setResourceSuggestionsError(null);
   }, [serverIdsKey]);
 
   useEffect(() => {
@@ -839,6 +847,32 @@ function ScenarioCard({
       setToolNamesError(err instanceof Error ? err.message : 'Failed to load tools');
     } finally {
       setToolNamesLoading(false);
+    }
+  };
+
+  // Reads only each server's native resource catalog; never calls server-provided tools.
+  const loadResourceSuggestions = async () => {
+    if (!canLoadToolNames || readOnly) return;
+    setResourceSuggestionsLoading(true);
+    setResourceSuggestionsError(null);
+    try {
+      const oauthServerIds = selectedServerIds.filter(
+        (serverId) => servers.find((entry) => entry.id === serverId)?.authType === 'oauth2'
+      );
+      await ensureOAuthForServers({ serverNames: oauthServerIds, source });
+      const catalogs = [];
+      for (const serverId of selectedServerIds) {
+        const res = await source.discoverToolsForAnalysis({
+          serverNames: [serverId],
+          includeCatalog: true
+        });
+        catalogs.push(...res.servers.map((server) => server.catalog));
+      }
+      setResourceSuggestions(collectResourceSuggestions(catalogs));
+    } catch (err) {
+      setResourceSuggestionsError(err instanceof Error ? err.message : 'Failed to load resources');
+    } finally {
+      setResourceSuggestionsLoading(false);
     }
   };
 
@@ -1586,15 +1620,27 @@ function ScenarioCard({
                               </div>
                             ) : isResourceRuleType(newRuleType) ? (
                               <>
-                                <Input
+                                <ToolNameInput
                                   value={newRuleValue}
-                                  onChange={(e) => setNewRuleValue(e.target.value)}
+                                  onChange={setNewRuleValue}
+                                  onEnter={addRule}
+                                  inputLabel="Resource URI"
                                   placeholder={resourceUriPlaceholder(newRuleType)}
-                                  aria-label="Resource URI"
-                                  className="h-8 min-w-0 flex-1 text-xs font-mono"
-                                  onKeyDown={(e) =>
-                                    e.key === 'Enter' && (e.preventDefault(), addRule())
+                                  suggestionNoun={
+                                    isSkillRuleType(newRuleType) ? 'skill' : 'resource'
                                   }
+                                  valueNoun="URI"
+                                  availableTools={
+                                    resourceSuggestions
+                                      ? isSkillRuleType(newRuleType)
+                                        ? resourceSuggestions.skills
+                                        : resourceSuggestions.resources
+                                      : null
+                                  }
+                                  loading={resourceSuggestionsLoading}
+                                  error={resourceSuggestionsError}
+                                  canLoadTools={canLoadToolNames}
+                                  onLoadTools={loadResourceSuggestions}
                                 />
                                 <Select
                                   value={newRuleServer || ANY_SERVER}

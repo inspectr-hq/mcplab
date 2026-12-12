@@ -156,6 +156,34 @@ export async function executeScenarioResourceAction(
 }
 
 /**
+ * Accesses for an action call that was requested but could not run (for example because its
+ * request headers failed to resolve). Recording them keeps forbidden-read and required-read
+ * checks honest: the request still happened. Calls with invalid arguments record nothing,
+ * exactly as when they run.
+ */
+export function failedScenarioResourceAccesses(
+  name: string,
+  args: unknown,
+  servers: string[],
+  error: string
+): ResourceAccess[] {
+  const requested = argument(args, 'server');
+  if (requested !== undefined && (typeof requested !== 'string' || !servers.includes(requested)))
+    return [];
+  if (name === SCENARIO_LIST_RESOURCES_ACTION)
+    return scenarioResourceActionServers(args, servers).map((server) => ({
+      server,
+      method: 'resources/list',
+      ok: false,
+      error
+    }));
+  const uri = argument(args, 'uri');
+  if (name !== SCENARIO_READ_RESOURCE_ACTION || typeof requested !== 'string') return [];
+  if (typeof uri !== 'string' || !uri) return [];
+  return [{ server: requested, method: 'resources/read', uri, ok: false, error }];
+}
+
+/**
  * Records a call to a compatible server-provided `list_resources` / `read_resource` tool as a
  * resource access. Returns undefined for any other tool.
  */

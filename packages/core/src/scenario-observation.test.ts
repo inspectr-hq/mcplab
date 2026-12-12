@@ -140,13 +140,25 @@ describe('evaluateScenarioObservation', () => {
       expect(result.failures).toEqual([`Required skill not read: ${SKILL}`]);
     });
 
-    it('marks a browser-only run incomplete when the read cannot be observed', async () => {
+    it('leaves an unobservable read not evaluated without affecting the outcome', async () => {
       const result = await evaluateScenarioObservation({
-        scenario,
+        scenario: {
+          ...scenario,
+          eval: {
+            ...scenario.eval,
+            skill_constraints: {
+              required_skills: [SKILL],
+              forbidden_skills: ['skill://billing/SKILL.md']
+            }
+          }
+        },
         observation: { finalText: 'Issue routed.', executionSource: 'rover', ...timing }
       });
-      expect(result.outcome).toBe('incomplete');
-      expect(result.pass).toBe(false);
+      expect(result.outcome).toBe('passed');
+      expect(result.pass).toBe(true);
+      expect(result.check_results).toContainEqual(
+        expect.objectContaining({ type: 'forbidden_skill', status: 'not_evaluated' })
+      );
       expect(result.check_results).toContainEqual(
         expect.objectContaining({
           type: 'required_skill',
@@ -197,16 +209,16 @@ describe('evaluateScenarioObservation', () => {
       expect(deriveRunOutcome({ pass: false, check_results: checks })).toBe('incomplete');
     });
 
-    it('derives incomplete for persisted runs with an unavailable read only', () => {
+    it('derives persisted outcomes without special-casing unavailable reads', () => {
       expect(
         deriveRunOutcome({
-          pass: false,
+          pass: true,
           check_results: [
             { type: 'response_contains', label: 'x', status: 'passed' },
             { type: 'required_resource', label: 'y', status: 'not_evaluated' }
           ]
         })
-      ).toBe('incomplete');
+      ).toBe('passed');
       expect(
         deriveRunOutcome({
           pass: true,

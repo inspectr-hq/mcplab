@@ -181,7 +181,7 @@ Reading results:
 - `Required … read failed: <uri> (<error>)`: every read errored; inspect the server, not the scenario.
 - `Required skill instructions had no text` / `Required resource returned no content`: the read succeeded but returned nothing usable.
 - `Forbidden … read: <uri>`: the check's `metadata.evidence` names the server and whether a server tool (`via: tool`) did the read.
-- `not_evaluated` with "Resource read telemetry is not available": the execution source cannot observe reads (for example browser runs); the run is `incomplete` unless another check fails.
+- `not_evaluated` with "Resource read telemetry is not available": the execution source cannot observe reads (for example browser runs). Like unobserved tool checks, it does not affect the run outcome.
 
 ## Browser Agent Workflow
 
@@ -193,7 +193,7 @@ Use this workflow when an evaluation must run in a browser chat through MCPLab R
 4. Do not invent selectors or copy provider-specific values from unrelated examples. If a matching provider profile does not exist, ask the user to capture it with Rover Learn, then inspect the resulting profile and interaction trace.
 5. Use `mcplab_generate_browser_agent_entry` to draft a linked browser agent entry. Persist it only through the approved library workflow.
 6. Create or update an evaluation config with the browser agent id in the scenario `agent` field. Queue it with `mcplab_queue_run`; Rover must be connected to the matching provider.
-7. Treat browser runs as response-only unless Inspectr telemetry is explicitly present. Tool-dependent checks without observations are `not_evaluated`. Resource and skill read checks are also `not_evaluated` in browser runs, and they make the run `incomplete` unless another check fails, so do not add them to browser-only scenarios.
+7. Treat browser runs as response-only unless Inspectr telemetry is explicitly present. Tool-dependent checks without observations are `not_evaluated`. Resource and skill read checks are also `not_evaluated` in browser runs and do not affect the outcome, so a browser run passing them proves nothing about reads.
 8. Keep the Evaluation Judge separate. It is an LLM agent selected in workspace settings and is used for semantic `agent_assertions` and optional AI-assisted provider refinement. A browser agent must never be used as the Evaluation Judge.
 
 For the complete profile field reference and a generic complex example, load `references/browser-agents.md` with `mcplab_get_skill` when available.

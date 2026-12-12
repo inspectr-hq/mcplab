@@ -610,12 +610,7 @@ export async function discoverMcpToolsForServers(
       oauthRetryUsed = true;
       try {
         if (
-          await reconnectWithRefreshedOAuth(
-            mcp,
-            serverName,
-            server,
-            options?.refreshOAuthHeaders
-          )
+          await reconnectWithRefreshedOAuth(mcp, serverName, server, options?.refreshOAuthHeaders)
         ) {
           connectionError = undefined;
         }
@@ -654,12 +649,7 @@ export async function discoverMcpToolsForServers(
       oauthRetryUsed = true;
       try {
         if (
-          await reconnectWithRefreshedOAuth(
-            mcp,
-            serverName,
-            server,
-            options?.refreshOAuthHeaders
-          )
+          await reconnectWithRefreshedOAuth(mcp, serverName, server, options?.refreshOAuthHeaders)
         ) {
           tools =
             !options?.includeCatalog || mcp.getServerFeatures(serverName).tools

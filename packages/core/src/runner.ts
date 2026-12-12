@@ -64,18 +64,34 @@ function combineTraceExporters(...exporters: TraceExporter[]): TraceExporter {
       return {
         startLlm: (values) => combineTraceSpans(spans.map((span) => span.startLlm(values))),
         startTool: (values) => combineTraceSpans(spans.map((span) => span.startTool(values))),
-        end: async (values) => { await Promise.all(spans.map((span) => span.end(values))); }
+        end: async (values) => {
+          await Promise.all(spans.map((span) => span.end(values)));
+        }
       };
     },
     async flush() {
       const results = await Promise.all(exporters.map((exporter) => exporter.flush()));
-      return { traceUrls: Object.assign({}, ...results.map((result) => result.traceUrls)), langfuseTraceUrls: Object.assign({}, ...results.map((result) => result.langfuseTraceUrls ?? {})) };
+      return {
+        traceUrls: Object.assign({}, ...results.map((result) => result.traceUrls)),
+        langfuseTraceUrls: Object.assign(
+          {},
+          ...results.map((result) => result.langfuseTraceUrls ?? {})
+        )
+      };
     }
   };
 }
 
-function combineTraceSpans(spans: Array<{ end(values: { outputs?: Record<string, unknown>; error?: string }): Promise<void> }>) {
-  return { end: async (values: { outputs?: Record<string, unknown>; error?: string }) => { await Promise.all(spans.map((span) => span.end(values))); } };
+function combineTraceSpans(
+  spans: Array<{
+    end(values: { outputs?: Record<string, unknown>; error?: string }): Promise<void>;
+  }>
+) {
+  return {
+    end: async (values: { outputs?: Record<string, unknown>; error?: string }) => {
+      await Promise.all(spans.map((span) => span.end(values)));
+    }
+  };
 }
 
 export interface McpRequestHeaderContext {
@@ -182,7 +198,9 @@ export async function runAll(
   const resolvedConfigPath = join(runDir, 'resolved-config.yaml');
   writeFileSync(resolvedConfigPath, `${stringifyYaml(config)}\n`, 'utf8');
   const trace = new TraceWriter(tracePath);
-  const traceExporter = options.traceExporter ?? combineTraceExporters(createLangSmithTraceExporter(), createLangfuseTraceExporter());
+  const traceExporter =
+    options.traceExporter ??
+    combineTraceExporters(createLangSmithTraceExporter(), createLangfuseTraceExporter());
   let traceExporterFlushed = false;
   trace.write({
     type: 'trace_meta',

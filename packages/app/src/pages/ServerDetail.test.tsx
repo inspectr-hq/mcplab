@@ -35,7 +35,9 @@ beforeEach(() => {
 describe('ServerDetail OAuth connection test', () => {
   it('retries tool discovery after browser OAuth authorization completes', async () => {
     mocks.discover
-      .mockRejectedValueOnce(Object.assign(new Error('OAuth authorization required'), { status: 401 }))
+      .mockRejectedValueOnce(
+        Object.assign(new Error('OAuth authorization required'), { status: 401 })
+      )
       .mockResolvedValueOnce({
         servers: [
           {
