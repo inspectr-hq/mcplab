@@ -173,6 +173,12 @@ scenarios:
       agent_assertions:
         - label: Complete answer
           prompt: Confirm that the final answer addresses the request and uses the requested item.
+      resource_constraints:
+        required_resources: ["docs://orders/search-guide.md"]
+        forbidden_resources: [{ uri: "docs://orders/internal.md", server: orders-api }]
+      skill_constraints:
+        required_skills: [{ uri: "skill://order-search/SKILL.md", server: orders-api }]
+        forbidden_skills: ["skill://order-admin/SKILL.md"]
     extract:
       - name: item_count
         from: final_text

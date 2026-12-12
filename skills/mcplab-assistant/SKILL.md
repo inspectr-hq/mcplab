@@ -16,7 +16,7 @@ Use this workflow when the user wants to understand or improve a test case from 
 
 1. Identify the target. For an existing case, call `mcplab_get_test_case` first. Keep supplied run, scenario, or result identifiers. If no target is identifiable, ask for the test-case ID/path or run ID.
 2. Inspect evidence. Use `mcplab_results_search` and `mcplab_results_context` for result details. Use `mcplab_trace_search` for tool calls, arguments, and responses. For a complete conversation, call `mcplab_trace_list_conversations` first, then `mcplab_trace_get_conversation` with returned identifiers; never guess `agent` or `scenario_id`.
-3. Diagnose the gap. Separate model behavior from test-design problems. Prefer deterministic required/forbidden tools, a flat tool sequence, tool-input assertions, response assertions, and value capture. Use `agent_check` only for semantic or fuzzy requirements.
+3. Diagnose the gap. Separate model behavior from test-design problems. Prefer deterministic required/forbidden tools, a flat tool sequence, tool-input assertions, response assertions, required/forbidden resource and skill reads, and value capture. Use `agent_check` only for semantic or fuzzy requirements.
 4. Propose the smallest structured change. Explain the evidence and failure mode, show exact fields to add/remove/replace, and preserve unrelated checks.
 5. Confirm before mutation. After explicit approval, call `mcplab_update_test_case` for an existing case with `confirm: true`; call `mcplab_create_test_case` only for a new case. Never create or overwrite while merely analyzing.
 6. Optionally execute. Use `mcplab_run_eval` for an immediate run. Use `mcplab_queue_run` when the APP should pick it up, and report its queue URL. Do not run or queue merely because an update was saved.
@@ -107,6 +107,7 @@ When the request is about analyzing results, the assistant must:
 - overall pass/fail summary
 - failing scenario IDs and failure reason category
 - tool-usage observations (missing required tools, forbidden tool usage, sequence drift)
+- resource and skill read observations (`required_resource` / `required_skill` / `forbidden_*` check results and their reasons)
 - concrete remediation steps per failing scenario
 
 4. For multi-agent runs, include side-by-side comparison:
@@ -136,6 +137,7 @@ When the request is about analyzing results, the assistant must:
 
 6. Add optional `eval` and `extract` blocks after baseline run succeeds.
    - The scenario authoring MCP tools also accept a full `eval` object containing `tool_constraints`, flat `tool_sequence`, `response_assertions` (`regex`, `contains`, `not_contains`, `starts_with`, `ends_with`, `equals`, and JSONPath variants), `tool_input_assertions` and `tool_output_assertions` (`contains`, `regex`, `jsonpath`), `agent_assertions`, and `agent_context`.
+   - The same `eval` object accepts `resource_constraints` and `skill_constraints`; see "Resource and Skill Read Checks" below.
    - Existing shorthand fields (`required_tools`, `forbidden_tools`, `tool_sequence`, and `response_regex_patterns`) remain supported for basic cases; do not provide a shorthand field and its equivalent `eval` field in the same request.
 7. Prefer literal response assertions first (`contains`, `equals`, etc.), then `regex` only when variability requires it.
 8. Add deterministic tool-input assertions when the requirement is structural:
@@ -159,6 +161,28 @@ When the request is about analyzing results, the assistant must:
 14. For evaluation configs, pass the complete config object to the confirmation-required `mcplab_create_evaluation_config`; it writes under `mcplab/evals/` and normalizes collisions automatically. Set the optional `folder` path relative to `mcplab/evals/` to place the config in a nested folder, for example `mcp-dev/routines`.
 15. Verify persistence by checking the returned `path`/`relative_path` and then validate the created config with `mcplab_validate_config` when a config path is available.
 
+## Resource and Skill Read Checks
+
+Use these when correct behavior depends on the agent reading an MCP resource or a skill's instructions (for example a skill served by a FastMCP server as `skill://<name>/SKILL.md`).
+
+1. Get exact URIs. Ask the user, read them from the server's resource catalog in the MCPLab app, or take them from trace evidence: search traces for `read_mcp_resource` (MCPLab's built-in read action) or a server-provided `read_resource` tool call and use the `uri` argument. Never guess or normalize a URI; matching is exact, including any namespace such as `skill://acme/issue-triage/SKILL.md`.
+2. Choose the check:
+   - `skill_constraints.required_skills`: the agent must read the skill's `SKILL.md` and get nonempty text. Entries must end in `/SKILL.md`.
+   - `resource_constraints.required_resources`: the agent must read the resource and get content. Use it for a skill's supporting files (for example `skill://issue-triage/routing.md`) and for plain resources.
+   - `forbidden_skills` / `forbidden_resources`: any read request fails the check, even a failed read. Use them to catch the agent loading the wrong skill or a resource it must not use.
+3. Qualify with `{ uri, server }` only when the same URI exists on several selected servers or a specific server must serve it. A plain URI matches any server selected for the scenario.
+4. Listing resources never counts as reading. Do not add a check just because the server lists a resource; add it because the scenario depends on its content.
+5. These checks prove the instructions were loaded, not that they were followed. Pair them with tool, tool-input, and response checks that verify the outcome the skill prescribes.
+6. Declaring any of these checks gives the agent read-only `list_mcp_resources` and `read_mcp_resource` actions for the selected servers that advertise resources. Scenarios without them get exactly the server's tools. The actions never count toward `required_tools`, `tool_sequence`, or tool-call metrics.
+
+Reading results:
+
+- `Required skill not read: <uri>`: the agent never requested that URI. Check whether the prompt gives the agent a reason to look for the skill, and whether the server actually advertises it.
+- `Required … read failed: <uri> (<error>)`: every read errored; inspect the server, not the scenario.
+- `Required skill instructions had no text` / `Required resource returned no content`: the read succeeded but returned nothing usable.
+- `Forbidden … read: <uri>`: the check's `metadata.evidence` names the server and whether a server tool (`via: tool`) did the read.
+- `not_evaluated` with "Resource read telemetry is not available": the execution source cannot observe reads (for example browser runs); the run is `incomplete` unless another check fails.
+
 ## Browser Agent Workflow
 
 Use this workflow when an evaluation must run in a browser chat through MCPLab Rover.
@@ -169,7 +193,7 @@ Use this workflow when an evaluation must run in a browser chat through MCPLab R
 4. Do not invent selectors or copy provider-specific values from unrelated examples. If a matching provider profile does not exist, ask the user to capture it with Rover Learn, then inspect the resulting profile and interaction trace.
 5. Use `mcplab_generate_browser_agent_entry` to draft a linked browser agent entry. Persist it only through the approved library workflow.
 6. Create or update an evaluation config with the browser agent id in the scenario `agent` field. Queue it with `mcplab_queue_run`; Rover must be connected to the matching provider.
-7. Treat browser runs as response-only unless Inspectr telemetry is explicitly present. Tool-dependent checks without observations are `not_evaluated`.
+7. Treat browser runs as response-only unless Inspectr telemetry is explicitly present. Tool-dependent checks without observations are `not_evaluated`. Resource and skill read checks are also `not_evaluated` in browser runs, and they make the run `incomplete` unless another check fails, so do not add them to browser-only scenarios.
 8. Keep the Evaluation Judge separate. It is an LLM agent selected in workspace settings and is used for semantic `agent_assertions` and optional AI-assisted provider refinement. A browser agent must never be used as the Evaluation Judge.
 
 For the complete profile field reference and a generic complex example, load `references/browser-agents.md` with `mcplab_get_skill` when available.
@@ -361,3 +385,33 @@ eval:
 ```
 
 Use raw MCP tool names in all tool-input rules. Do not use server-prefixed display names.
+
+### Pattern 7: Skill-Driven Scenario
+
+User request:
+"Make sure the agent uses the issue-triage skill and routes the issue correctly."
+
+Assistant behavior:
+
+1. Confirm the exact skill URI and the serving server (catalog or trace evidence), for example `skill://issue-triage/SKILL.md` on `issue-tracker`.
+2. Require the instructions, the supporting file the outcome depends on, and the deterministic outcome; forbid a competing skill only when the user names it:
+
+```yaml
+eval:
+  skill_constraints:
+    required_skills:
+      - uri: "skill://issue-triage/SKILL.md"
+        server: "issue-tracker"
+    forbidden_skills: ["skill://billing/SKILL.md"]
+  resource_constraints:
+    required_resources: ["skill://issue-triage/routing.md"]
+  tool_constraints:
+    required_tools: [assign_issue]
+  tool_input_assertions:
+    - type: jsonpath
+      tool: assign_issue
+      path: $.team
+      equals: platform
+```
+
+3. Do not add a Judge check for "used the skill"; the read checks cover loading and the tool-input check covers the outcome.
