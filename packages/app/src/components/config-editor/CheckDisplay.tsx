@@ -6,6 +6,10 @@ import { isToolAssertionRuleType } from './scenario-rule-preview';
 const ruleTypeLabel: Record<EvalRule['type'], string> = {
   required_tool: 'Required',
   forbidden_tool: 'Forbidden',
+  required_resource: 'Required Resource',
+  forbidden_resource: 'Forbidden Resource',
+  required_skill: 'Required Skill',
+  forbidden_skill: 'Forbidden Skill',
   tool_sequence: 'Sequence',
   tool_input_contains: 'Input Contains',
   tool_input_regex: 'Input Regex',
@@ -28,6 +32,10 @@ const ruleTypeLabel: Record<EvalRule['type'], string> = {
 const ruleTypeBadgeColor: Record<EvalRule['type'], string> = {
   required_tool: 'border-sky-300/60 bg-sky-500/10 text-sky-700',
   forbidden_tool: 'border-rose-300/60 bg-rose-500/10 text-rose-700',
+  required_resource: 'border-sky-300/60 bg-sky-500/10 text-sky-700',
+  forbidden_resource: 'border-rose-300/60 bg-rose-500/10 text-rose-700',
+  required_skill: 'border-sky-300/60 bg-sky-500/10 text-sky-700',
+  forbidden_skill: 'border-rose-300/60 bg-rose-500/10 text-rose-700',
   tool_sequence: 'border-teal-300/60 bg-teal-500/10 text-teal-700',
   tool_input_contains: 'border-blue-300/60 bg-blue-500/10 text-blue-700',
   tool_input_regex: 'border-blue-300/60 bg-blue-500/10 text-blue-700',
@@ -92,6 +100,13 @@ function CheckValue({ rule }: { rule: EvalRule }) {
     return (
       <span className="font-mono break-all">
         <ToolAlternativesDisplay value={String(rule.value ?? '')} />
+      </span>
+    );
+  if (rule.server)
+    return (
+      <span className="min-w-0 break-all">
+        <span className="font-mono">{String(rule.value ?? '')}</span>{' '}
+        <span className="text-muted-foreground">on {rule.server}</span>
       </span>
     );
   const value =

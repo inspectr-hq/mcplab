@@ -67,9 +67,10 @@ describe('RunConversationPreview', () => {
     fireEvent.click(screen.getByRole('button', { name: /Tool result · search_tags/ }));
 
     expect(
-      await screen.findByText((_, element) =>
-        element?.tagName === 'PRE' &&
-        element.textContent === '{\n  "hits": 1,\n  "nested": {\n    "ok": true\n  }\n}'
+      await screen.findByText(
+        (_, element) =>
+          element?.tagName === 'PRE' &&
+          element.textContent === '{\n  "hits": 1,\n  "nested": {\n    "ok": true\n  }\n}'
       )
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Show raw' }));

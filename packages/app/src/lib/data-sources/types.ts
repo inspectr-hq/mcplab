@@ -14,6 +14,16 @@ export type {
   ServerComparisonMetadata
 } from '@inspectr/mcplab-core';
 export {
+  formatResourceCheckLabel,
+  isResourceCheckType,
+  isSkillCheckType,
+  resourceRuleUriIssue,
+  resourceConstraintsFromRuleEntries,
+  resourceRuleEntriesFromEval,
+  type ResourceCheckType
+} from '@inspectr/mcplab-core';
+export type { ResourceConstraints, SkillConstraints } from '@inspectr/mcplab-core';
+export {
   scenarioExecutionKey,
   serverComparisonMetadata,
   toServerSets

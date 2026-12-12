@@ -141,10 +141,7 @@ describe('Configurations suites', () => {
     const resultsLink = await screen.findByRole('link', {
       name: 'Open results filtered by scenario scenario-a'
     });
-    expect(resultsLink).toHaveAttribute(
-      'href',
-      '/results?time_filter=all&scenario=scenario-a'
-    );
+    expect(resultsLink).toHaveAttribute('href', '/results?time_filter=all&scenario=scenario-a');
   });
 
   it('renders grouped suite headers including root bucket', async () => {

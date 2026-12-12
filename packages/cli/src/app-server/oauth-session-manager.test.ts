@@ -148,13 +148,19 @@ describe('OAuthSessionManager', () => {
       context: {
         tokenResponse: { access_token: 'tok-old', refresh_token: 'refresh-1', expires_in: 3600 },
         authServerMetadata: { token_endpoint: 'https://auth.example.com/token' },
-        resolvedClient: { clientId: 'cid', clientSecret: 'secret', tokenEndpointAuthMethod: 'client_secret_post' }
+        resolvedClient: {
+          clientId: 'cid',
+          clientSecret: 'secret',
+          tokenEndpointAuthMethod: 'client_secret_post'
+        }
       } as any
     });
     const { manager, librariesDir } = setupHarness({ runtimeSession, debuggerSession });
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ access_token: 'tok-new', expires_in: 3600 }), { status: 200 })
-    );
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ access_token: 'tok-new', expires_in: 3600 }), { status: 200 })
+      );
     vi.stubGlobal('fetch', fetchMock as any);
 
     try {
@@ -176,13 +182,17 @@ describe('OAuthSessionManager', () => {
       context: {
         tokenResponse: { access_token: 'tok-old', refresh_token: 'refresh-1', expires_in: 3600 },
         authServerMetadata: { token_endpoint: 'https://auth.example.com/token' },
-        resolvedClient: { clientId: 'cid', clientSecret: 'secret', tokenEndpointAuthMethod: 'client_secret_post' }
+        resolvedClient: {
+          clientId: 'cid',
+          clientSecret: 'secret',
+          tokenEndpointAuthMethod: 'client_secret_post'
+        }
       } as any
     });
     const { manager, librariesDir } = setupHarness({ runtimeSession, debuggerSession });
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 })
-    );
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 }));
     vi.stubGlobal('fetch', fetchMock as any);
 
     try {
@@ -208,15 +218,21 @@ describe('OAuthSessionManager', () => {
       hasAccessToken: false
     };
     createRuntimeSessionMock.mockImplementation(async (params) => {
-      params.runtimeSessions.set('oauthrt-new', makeRuntimeSession({
-        id: 'oauthrt-new',
-        oauthDebuggerSessionId: 'dbg-new',
-        status: 'configuring'
-      }));
-      params.oauthDebuggerSessions.set('dbg-new', makeDebuggerSession({
-        id: 'dbg-new',
-        status: 'running'
-      }));
+      params.runtimeSessions.set(
+        'oauthrt-new',
+        makeRuntimeSession({
+          id: 'oauthrt-new',
+          oauthDebuggerSessionId: 'dbg-new',
+          status: 'configuring'
+        })
+      );
+      params.oauthDebuggerSessions.set(
+        'dbg-new',
+        makeDebuggerSession({
+          id: 'dbg-new',
+          status: 'running'
+        })
+      );
       return createdSession;
     });
 

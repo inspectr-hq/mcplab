@@ -885,6 +885,40 @@ describe('config adapters round-trip', () => {
     expect((scenario.eval as AnyRecord).tool_output_assertions).toEqual(assertions);
   });
 
+  it('preserves resource and skill constraints through YAML editing', () => {
+    const evalRules = {
+      resource_constraints: {
+        required_resources: ['skill://issue-triage/routing.md'],
+        forbidden_resources: [{ uri: 'docs://internal', server: 'tracker' }]
+      },
+      skill_constraints: {
+        required_skills: [{ uri: 'skill://issue-triage/SKILL.md', server: 'tracker' }],
+        forbidden_skills: ['skill://billing/SKILL.md']
+      }
+    };
+    const source: WorkspaceConfigRecord = {
+      id: 'skills',
+      name: 'skills',
+      path: '/tmp/skills.yaml',
+      mtime: '2026-01-01',
+      hash: 'hash',
+      config: {
+        servers: [],
+        agents: [],
+        scenarios: [{ id: 'triage', servers: [], prompt: 'Triage', eval: evalRules }]
+      }
+    };
+    const ui = fromCoreConfigYaml(source);
+    expect(ui.scenarios[0].evalRules).toEqual([
+      { type: 'forbidden_resource', value: 'docs://internal', server: 'tracker' },
+      { type: 'required_resource', value: 'skill://issue-triage/routing.md' },
+      { type: 'forbidden_skill', value: 'skill://billing/SKILL.md' },
+      { type: 'required_skill', value: 'skill://issue-triage/SKILL.md', server: 'tracker' }
+    ]);
+    const scenario = (toCoreConfigYaml(ui).scenarios as unknown as AnyRecord[])[0];
+    expect(scenario.eval).toEqual(evalRules);
+  });
+
   it('maps YAML description separately from the source file path', () => {
     const sourceRecord: WorkspaceConfigRecord = {
       id: 'cfg-described',

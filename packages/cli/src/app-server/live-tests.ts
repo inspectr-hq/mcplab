@@ -73,6 +73,10 @@ function countAssertions(scenario: Scenario): number {
   return (
     (rules.tool_constraints?.required_tools?.length ?? 0) +
     (rules.tool_constraints?.forbidden_tools?.length ?? 0) +
+    (rules.resource_constraints?.required_resources?.length ?? 0) +
+    (rules.resource_constraints?.forbidden_resources?.length ?? 0) +
+    (rules.skill_constraints?.required_skills?.length ?? 0) +
+    (rules.skill_constraints?.forbidden_skills?.length ?? 0) +
     (rules.tool_sequence?.length ? 1 : 0) +
     (rules.tool_input_assertions?.length ?? 0) +
     (rules.tool_output_assertions?.length ?? 0) +

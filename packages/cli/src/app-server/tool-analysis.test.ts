@@ -161,7 +161,7 @@ describe('handleToolAnalysisRoutes', () => {
       {
         serverName: 'demo',
         runtimeSessionId: 'oauthrt-new',
-        message: 'OAuth authorization required for server \'demo\'.'
+        message: "OAuth authorization required for server 'demo'."
       }
     ]);
     const oauthSessionManager = {

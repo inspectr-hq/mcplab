@@ -126,6 +126,211 @@ describe('ScenarioForm checks editor', () => {
     expect(updated[0]?.evalRules).toEqual([{ type: 'response_equals', value: 'success' }]);
   });
 
+  it('adds a required skill check pinned to a selected server', async () => {
+    const onChange = vi.fn();
+    render(
+      <ScenarioForm
+        scenarios={[{ ...baseScenario(), serverIds: ['tracker'] }]}
+        agents={[] as AgentConfig[]}
+        servers={
+          [
+            {
+              id: 'tracker',
+              name: 'Tracker',
+              transport: 'streamable-http',
+              url: 'https://example.com/mcp'
+            }
+          ] as ServerConfig[]
+        }
+        onChange={onChange}
+      />
+    );
+
+    fireEvent.click(screen.getAllByRole('combobox')[1]);
+    fireEvent.click(screen.getByText('Required Skill'));
+    const uri = screen.getByRole('combobox', { name: 'Resource URI' });
+    const add = () => screen.getAllByRole('button', { name: 'Add' })[0];
+    fireEvent.change(uri, { target: { value: 'skill://issue-triage/routing.md' } });
+    expect(add()).toBeDisabled();
+    fireEvent.change(uri, { target: { value: 'skill://issue-triage/SKILL.md' } });
+    fireEvent.click(screen.getByRole('combobox', { name: 'Server serving the resource' }));
+    fireEvent.click(screen.getByRole('option', { name: 'tracker' }));
+    fireEvent.click(add());
+
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    const updated = onChange.mock.calls.at(-1)?.[0] as Scenario[];
+    expect(updated[0]?.evalRules).toEqual([
+      { type: 'required_skill', value: 'skill://issue-triage/SKILL.md', server: 'tracker' }
+    ]);
+  });
+
+  it('suggests skill and resource URIs from the selected servers', async () => {
+    const resource = (uri: string) => ({ uri, name: uri });
+    mockSource.discoverToolsForAnalysis.mockResolvedValue({
+      servers: [
+        {
+          tools: [],
+          catalog: {
+            resources: {
+              status: 'ready',
+              items: [
+                resource('skill://issue-triage/SKILL.md'),
+                resource('skill://issue-triage/_manifest'),
+                resource('skill://issue-triage/routing.md')
+              ]
+            },
+            resourceTemplates: { status: 'ready', items: [] },
+            prompts: { status: 'unsupported' }
+          }
+        }
+      ]
+    });
+    const onChange = vi.fn();
+    render(
+      <ScenarioForm
+        scenarios={[{ ...baseScenario(), serverIds: ['tracker'] }]}
+        agents={[] as AgentConfig[]}
+        servers={
+          [
+            { id: 'tracker', name: 'Tracker', transport: 'streamable-http', url: 'https://x/mcp' }
+          ] as ServerConfig[]
+        }
+        onChange={onChange}
+      />
+    );
+
+    fireEvent.click(screen.getAllByRole('combobox')[1]);
+    fireEvent.click(screen.getByText('Required Skill'));
+    fireEvent.click(screen.getByRole('button', { name: 'Load skill suggestions' }));
+    await waitFor(() =>
+      expect(mockSource.discoverToolsForAnalysis).toHaveBeenCalledWith({
+        serverNames: ['tracker'],
+        includeCatalog: true
+      })
+    );
+    const skills = await screen.findByRole('listbox', { name: 'Available skills' });
+    expect(
+      within(skills)
+        .getAllByRole('option')
+        .map((option) => option.textContent)
+    ).toEqual(['skill://issue-triage/SKILL.md']);
+    fireEvent.click(within(skills).getByRole('option', { name: 'skill://issue-triage/SKILL.md' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add' })[0]);
+
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    const updated = onChange.mock.calls.at(-1)?.[0] as Scenario[];
+    expect(updated[0]?.evalRules).toEqual([
+      { type: 'required_skill', value: 'skill://issue-triage/SKILL.md' }
+    ]);
+  });
+
+  it('discards suggestions that arrive after the selected servers changed', async () => {
+    let finishDiscovery: (value: unknown) => void = () => undefined;
+    mockSource.discoverToolsForAnalysis.mockReturnValue(
+      new Promise((resolve) => {
+        finishDiscovery = resolve;
+      })
+    );
+    const servers = [
+      { id: 'old', name: 'Old', transport: 'streamable-http', url: 'https://old/mcp' },
+      { id: 'new', name: 'New', transport: 'streamable-http', url: 'https://new/mcp' }
+    ] as ServerConfig[];
+    const form = (serverIds: string[]) => (
+      <ScenarioForm
+        scenarios={[{ ...baseScenario(), serverIds }]}
+        agents={[] as AgentConfig[]}
+        servers={servers}
+        onChange={vi.fn()}
+      />
+    );
+    const { rerender } = render(form(['old']));
+
+    fireEvent.click(screen.getAllByRole('combobox')[1]);
+    fireEvent.click(screen.getByText('Required Skill'));
+    fireEvent.click(screen.getByRole('button', { name: 'Load skill suggestions' }));
+    await waitFor(() => expect(mockSource.discoverToolsForAnalysis).toHaveBeenCalled());
+
+    rerender(form(['new']));
+    finishDiscovery({
+      servers: [
+        {
+          tools: [],
+          catalog: {
+            resources: {
+              status: 'ready',
+              items: [{ uri: 'skill://stale/SKILL.md', name: 'stale' }]
+            },
+            resourceTemplates: { status: 'ready', items: [] },
+            prompts: { status: 'unsupported' }
+          }
+        }
+      ]
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Load skill suggestions' })).toBeInTheDocument()
+    );
+    expect(screen.queryByText('skill://stale/SKILL.md')).not.toBeInTheDocument();
+  });
+
+  it('drops a pinned server once the scenario no longer uses it', async () => {
+    const onChange = vi.fn();
+    const servers = [
+      { id: 'tracker', name: 'Tracker', transport: 'streamable-http', url: 'https://t/mcp' },
+      { id: 'docs', name: 'Docs', transport: 'streamable-http', url: 'https://d/mcp' }
+    ] as ServerConfig[];
+    const form = (serverIds: string[]) => (
+      <ScenarioForm
+        scenarios={[{ ...baseScenario(), serverIds }]}
+        agents={[] as AgentConfig[]}
+        servers={servers}
+        onChange={onChange}
+      />
+    );
+    const { rerender } = render(form(['tracker', 'docs']));
+    fireEvent.click(screen.getAllByRole('combobox')[1]);
+    fireEvent.click(screen.getByText('Required Resource'));
+    fireEvent.click(screen.getByRole('combobox', { name: 'Server serving the resource' }));
+    fireEvent.click(screen.getByRole('option', { name: 'tracker' }));
+
+    rerender(form(['docs']));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Resource URI' }), {
+      target: { value: 'docs://guide.md' }
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add' })[0]);
+
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    const updated = onChange.mock.calls.at(-1)?.[0] as Scenario[];
+    expect(updated[0]?.evalRules).toEqual([
+      { type: 'required_resource', value: 'docs://guide.md' }
+    ]);
+  });
+
+  it('adds a forbidden resource check for any selected server', async () => {
+    const onChange = vi.fn();
+    render(
+      <ScenarioForm
+        scenarios={[baseScenario()]}
+        agents={[] as AgentConfig[]}
+        servers={[] as ServerConfig[]}
+        onChange={onChange}
+      />
+    );
+
+    fireEvent.click(screen.getAllByRole('combobox')[1]);
+    fireEvent.click(screen.getByText('Forbidden Resource'));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Resource URI' }), {
+      target: { value: 'docs://internal' }
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add' })[0]);
+
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    const updated = onChange.mock.calls.at(-1)?.[0] as Scenario[];
+    expect(updated[0]?.evalRules).toEqual([
+      { type: 'forbidden_resource', value: 'docs://internal' }
+    ]);
+  });
+
   it('lists tool input JSONPath checks in the rule type dropdown', () => {
     render(
       <ScenarioForm

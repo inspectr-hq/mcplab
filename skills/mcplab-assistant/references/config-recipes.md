@@ -61,6 +61,9 @@ Source of truth: `config-schema.json`.
 - Every required tool entry is mandatory; `search | lookup` means either alternative satisfies that entry. All entries remain mandatory.
 - Every sequence entry is a required ordered step; `search | lookup` accepts either tool for that step. Repeated steps are valid.
 - `forbidden_tools` entries name one tool and reject `|` alternatives.
+- `resource_constraints.required_resources` / `forbidden_resources`: (string | { uri: string, server?: string })[]
+- `skill_constraints.required_skills` / `forbidden_skills`: same entry shape; each URI must end in `/SKILL.md`
+- A required entry needs a successful read of that exact URI (skills: with nonempty text); a forbidden entry fails on any read request. Listing never counts. An unqualified URI matches any server selected for the scenario.
 - `tool_input_assertions`:
   - contains assertion: `{ type: "contains", tool: string, value: string }`
   - regex assertion: `{ type: "regex", tool: string, pattern: string }`
@@ -170,6 +173,12 @@ scenarios:
       agent_assertions:
         - label: Complete answer
           prompt: Confirm that the final answer addresses the request and uses the requested item.
+      resource_constraints:
+        required_resources: ["docs://orders/search-guide.md"]
+        forbidden_resources: [{ uri: "docs://orders/internal.md", server: orders-api }]
+      skill_constraints:
+        required_skills: [{ uri: "skill://order-search/SKILL.md", server: orders-api }]
+        forbidden_skills: ["skill://order-admin/SKILL.md"]
     extract:
       - name: item_count
         from: final_text

@@ -66,7 +66,7 @@ import {
 import { renderReport } from '@inspectr/mcplab-reporting';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { z } from 'zod';
-import { loadSkills, readSkillFile, registerSkills } from './skills.js';
+import { loadSkills, readSkillFile, registerSkillDiscovery, registerSkills } from './skills.js';
 import {
   buildAggregateRunsReport,
   buildCompareRunsReport,
@@ -424,6 +424,17 @@ const ToolExpressionSchema = z
   .describe(
     'Raw MCP tool name, or alternatives like `search | lookup` where any one satisfies it.'
   );
+const ResourceRefSchema = z
+  .union([
+    z.string().min(1),
+    z.object({ uri: z.string().min(1), server: z.string().min(1).optional() }).strict()
+  ])
+  .describe(
+    'Exact resource URI, or { uri, server } to require a specific MCP server. An unqualified URI matches any server selected for the scenario.'
+  );
+const SkillRefSchema = ResourceRefSchema.describe(
+  "Exact URI of a skill's SKILL.md instruction file, including any namespace (e.g. skill://issue-triage/SKILL.md), or { uri, server }."
+);
 const EvalRulesSchema = z
   .object({
     tool_constraints: z
@@ -460,7 +471,35 @@ const EvalRulesSchema = z
       .array(AgentAssertionSchema)
       .optional()
       .describe('Semantic checks judged by an evaluation agent.'),
-    agent_context: AgentContextSchema.optional()
+    agent_context: AgentContextSchema.optional(),
+    resource_constraints: z
+      .object({
+        required_resources: z
+          .array(ResourceRefSchema)
+          .optional()
+          .describe('MCP resources the agent must read successfully. Listing does not count.'),
+        forbidden_resources: z
+          .array(ResourceRefSchema)
+          .optional()
+          .describe('MCP resources the agent must not request to read.')
+      })
+      .strict()
+      .describe('Deterministic MCP resource-read constraints.')
+      .optional(),
+    skill_constraints: z
+      .object({
+        required_skills: z
+          .array(SkillRefSchema)
+          .optional()
+          .describe('Skills whose SKILL.md instructions the agent must read with nonempty text.'),
+        forbidden_skills: z
+          .array(SkillRefSchema)
+          .optional()
+          .describe('Skills whose SKILL.md instructions the agent must not request to read.')
+      })
+      .strict()
+      .describe('Deterministic skill-instruction read constraints.')
+      .optional()
   })
   .strict()
   .describe('Full MCPLab evaluation rules. Use this object for all supported assertion types.');
@@ -898,7 +937,7 @@ export function createConfiguredServer(): McpServer {
     websiteUrl: 'https://mcplab.inspectr.dev',
     icons: [{ src: SERVER_ICON_URL, mimeType: 'image/svg+xml' }]
   });
-  registerSkills(server);
+  registerSkillDiscovery(server.server, registerSkills(server));
   registerTools(server);
   registerPrompts(server);
   patchToolSchemaDialect(server);

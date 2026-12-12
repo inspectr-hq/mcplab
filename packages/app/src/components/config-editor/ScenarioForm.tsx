@@ -52,6 +52,15 @@ import {
 import { ToolNameInput } from '@/components/config-editor/ToolNameInput';
 import { RunConversationPreview } from '@/components/results/RunConversationPreview';
 import { EvalRuleLabel } from '@/components/results/EvalRuleLabel';
+import {
+  RESOURCE_RULE_OPTIONS,
+  collectResourceSuggestions,
+  isAddableResourceUri,
+  isResourceRuleType,
+  isSkillRuleType,
+  resourceUriPlaceholder,
+  type ResourceSuggestions
+} from '@/lib/resource-rules';
 import { useDataSource } from '@/contexts/useDataSource';
 import {
   isSupportedAttachmentMediaType,
@@ -79,6 +88,9 @@ interface ScenarioFormProps {
   allowAdd?: boolean;
   allowStructureEdits?: boolean;
 }
+
+/** Select items cannot use an empty value, so "any server" has its own sentinel. */
+const ANY_SERVER = '__any_server__';
 
 function RuleTypeSelect({
   value,
@@ -116,6 +128,11 @@ function RuleTypeSelect({
         <SelectItem value="response_jsonpath">JSONPath (optional equals)</SelectItem>
         <SelectItem value="response_jsonpath_exists">JSONPath exists</SelectItem>
         <SelectItem value="response_jsonpath_not_exists">JSONPath not exists</SelectItem>
+        {RESOURCE_RULE_OPTIONS.map((option) => (
+          <SelectItem key={option.type} value={option.type}>
+            {option.label}
+          </SelectItem>
+        ))}
       </SelectContent>
     </Select>
   );
@@ -275,6 +292,7 @@ function ScenarioCard({
   const [newRuleType, setNewRuleType] = useState<EvalRule['type']>('required_tool');
   const [newRuleValue, setNewRuleValue] = useState('');
   const [newRuleTool, setNewRuleTool] = useState('');
+  const [newRuleServer, setNewRuleServer] = useState('');
   const [newRulePath, setNewRulePath] = useState('');
   const [newRuleEquals, setNewRuleEquals] = useState('');
   const [newRuleLabel, setNewRuleLabel] = useState('');
@@ -287,6 +305,9 @@ function ScenarioCard({
   const [agentCheckEditorOpen, setAgentCheckEditorOpen] = useState(false);
   const [valueRuleEditingRule, setValueRuleEditingRule] = useState<EvalRule | null>(null);
   const [availableToolNames, setAvailableToolNames] = useState<string[] | null>(null);
+  const [resourceSuggestions, setResourceSuggestions] = useState<ResourceSuggestions | null>(null);
+  const [resourceSuggestionsLoading, setResourceSuggestionsLoading] = useState(false);
+  const [resourceSuggestionsError, setResourceSuggestionsError] = useState<string | null>(null);
   const [toolNamesLoading, setToolNamesLoading] = useState(false);
   const [toolNamesError, setToolNamesError] = useState<string | null>(null);
   const [newExtractName, setNewExtractName] = useState('');
@@ -457,6 +478,25 @@ function ScenarioCard({
       return;
     }
 
+    if (isResourceRuleType(newRuleType)) {
+      if (!isAddableResourceUri(newRuleType, newRuleValue)) return;
+      const server = newRuleServer.trim();
+      const nextRule: EvalRule = {
+        type: newRuleType,
+        value: newRuleValue.trim(),
+        ...(server ? { server } : {})
+      };
+      const nextRules = [...scenario.evalRules];
+      const editingIndex = findRuleIndex(valueRuleEditingRule);
+      if (editingIndex >= 0) nextRules[editingIndex] = nextRule;
+      else nextRules.push(nextRule);
+      onUpdate({ evalRules: nextRules });
+      setNewRuleValue('');
+      setNewRuleServer('');
+      setValueRuleEditingRule(null);
+      return;
+    }
+
     const requiredExpression =
       newRuleType === 'required_tool' ? getAddableToolExpression(newRuleValue) : null;
     if (newRuleType === 'required_tool' && !requiredExpression) return;
@@ -589,6 +629,10 @@ function ScenarioCard({
   const editableValueRuleTypes: EvalRule['type'][] = [
     'required_tool',
     'forbidden_tool',
+    'required_resource',
+    'forbidden_resource',
+    'required_skill',
+    'forbidden_skill',
     'response_contains',
     'response_not_contains',
     'response_starts_with',
@@ -643,6 +687,7 @@ function ScenarioCard({
       return getAddableToolSequence() !== null;
     }
     if (newRuleType === 'required_tool') return getAddableToolExpression(newRuleValue) !== null;
+    if (isResourceRuleType(newRuleType)) return isAddableResourceUri(newRuleType, newRuleValue);
     if (newRuleType === 'forbidden_tool') {
       return Boolean(newRuleValue.trim()) && !newRuleValue.includes('|');
     }
@@ -673,9 +718,19 @@ function ScenarioCard({
   }, [assistantAutoOpenNonce, consumedAutoOpenNonce]);
 
   const serverIdsKey = scenario.serverIds.join('|');
+  // Bumped whenever the selected servers change, so suggestions requested for an earlier
+  // selection are discarded when they arrive late instead of repopulating the lists.
+  const serverSelectionRef = useRef(0);
   useEffect(() => {
+    serverSelectionRef.current += 1;
     setAvailableToolNames(null);
     setToolNamesError(null);
+    setToolNamesLoading(false);
+    setResourceSuggestions(null);
+    setResourceSuggestionsError(null);
+    setResourceSuggestionsLoading(false);
+    // A pinned server the scenario no longer uses would make the new check unsatisfiable.
+    setNewRuleServer((current) => (serverIdsKey.split('|').includes(current) ? current : ''));
   }, [serverIdsKey]);
 
   useEffect(() => {
@@ -779,6 +834,8 @@ function ScenarioCard({
 
   const loadAvailableTools = async () => {
     if (!canLoadToolNames || readOnly) return;
+    const selection = serverSelectionRef.current;
+    const isCurrent = () => serverSelectionRef.current === selection;
     setToolNamesLoading(true);
     setToolNamesError(null);
     try {
@@ -795,11 +852,44 @@ function ScenarioCard({
           for (const tool of server.tools) discovered.add(tool.name);
         }
       }
-      setAvailableToolNames(Array.from(discovered).sort((a, b) => a.localeCompare(b)));
+      if (isCurrent())
+        setAvailableToolNames(Array.from(discovered).sort((a, b) => a.localeCompare(b)));
     } catch (err) {
-      setToolNamesError(err instanceof Error ? err.message : 'Failed to load tools');
+      if (isCurrent())
+        setToolNamesError(err instanceof Error ? err.message : 'Failed to load tools');
     } finally {
-      setToolNamesLoading(false);
+      if (isCurrent()) setToolNamesLoading(false);
+    }
+  };
+
+  // Reads only each server's native resource catalog; never calls server-provided tools.
+  const loadResourceSuggestions = async () => {
+    if (!canLoadToolNames || readOnly) return;
+    const selection = serverSelectionRef.current;
+    const isCurrent = () => serverSelectionRef.current === selection;
+    setResourceSuggestionsLoading(true);
+    setResourceSuggestionsError(null);
+    try {
+      const oauthServerIds = selectedServerIds.filter(
+        (serverId) => servers.find((entry) => entry.id === serverId)?.authType === 'oauth2'
+      );
+      await ensureOAuthForServers({ serverNames: oauthServerIds, source });
+      const catalogs = [];
+      for (const serverId of selectedServerIds) {
+        const res = await source.discoverToolsForAnalysis({
+          serverNames: [serverId],
+          includeCatalog: true
+        });
+        catalogs.push(...res.servers.map((server) => server.catalog));
+      }
+      if (isCurrent()) setResourceSuggestions(collectResourceSuggestions(catalogs));
+    } catch (err) {
+      if (isCurrent())
+        setResourceSuggestionsError(
+          err instanceof Error ? err.message : 'Failed to load resources'
+        );
+    } finally {
+      if (isCurrent()) setResourceSuggestionsLoading(false);
     }
   };
 
@@ -1383,6 +1473,7 @@ function ScenarioCard({
                                       setValueRuleEditingRule(rule);
                                       setNewRuleValue(String(rule.value ?? ''));
                                       setNewRuleTool(rule.tool ?? '');
+                                      setNewRuleServer(rule.server ?? '');
                                       setNewRulePath(rule.path ?? '');
                                       setNewRuleEquals(
                                         rule.equals !== undefined ? String(rule.equals) : ''
@@ -1544,6 +1635,57 @@ function ScenarioCard({
                                   Add step
                                 </Button>
                               </div>
+                            ) : isResourceRuleType(newRuleType) ? (
+                              <>
+                                <ToolNameInput
+                                  value={newRuleValue}
+                                  onChange={setNewRuleValue}
+                                  onEnter={addRule}
+                                  inputLabel="Resource URI"
+                                  placeholder={resourceUriPlaceholder(newRuleType)}
+                                  suggestionNoun={
+                                    isSkillRuleType(newRuleType) ? 'skill' : 'resource'
+                                  }
+                                  valueNoun="URI"
+                                  availableTools={
+                                    resourceSuggestions
+                                      ? isSkillRuleType(newRuleType)
+                                        ? resourceSuggestions.skills
+                                        : resourceSuggestions.resources
+                                      : null
+                                  }
+                                  loading={resourceSuggestionsLoading}
+                                  error={resourceSuggestionsError}
+                                  canLoadTools={canLoadToolNames}
+                                  onLoadTools={loadResourceSuggestions}
+                                />
+                                <Select
+                                  value={newRuleServer || ANY_SERVER}
+                                  onValueChange={(next) =>
+                                    setNewRuleServer(next === ANY_SERVER ? '' : next)
+                                  }
+                                >
+                                  <SelectTrigger
+                                    className="h-8 w-44 text-xs"
+                                    aria-label="Server serving the resource"
+                                  >
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value={ANY_SERVER}>Any selected server</SelectItem>
+                                    {[
+                                      ...new Set([
+                                        ...selectedServerIds,
+                                        ...(newRuleServer ? [newRuleServer] : [])
+                                      ])
+                                    ].map((serverId) => (
+                                      <SelectItem key={serverId} value={serverId}>
+                                        {serverId}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              </>
                             ) : newRuleType === 'forbidden_tool' ? (
                               <ToolNameInput
                                 value={newRuleValue}

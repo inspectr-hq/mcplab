@@ -11,6 +11,8 @@ import {
   createRunId,
   runAll,
   validateEvalToolRules,
+  validateEvalResourceRules,
+  resourceConstraintsFromRuleEntries,
   resolveWorkspaceEvaluation,
   applyRuntimeServerOverrides,
   planServerVariants,
@@ -733,6 +735,7 @@ export async function handleRunsRoutes(params: {
     const coreEval = toCoreEvalRules(evalRules, previewWarnings);
     try {
       validateEvalToolRules(coreEval, `Scenario "${scenarioId}"`);
+      validateEvalResourceRules(coreEval, `Scenario "${scenarioId}"`);
     } catch (error) {
       asJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
       return true;
@@ -1043,9 +1046,25 @@ function toCoreEvalRules(
   }
   const hasResponseAssertions = responseAssertions.length > 0;
   const hasAgentAssertions = agentAssertions.length > 0;
-  if (!hasToolConstraints && !hasToolSequence && !hasResponseAssertions && !hasAgentAssertions)
+  const resourceConstraints = resourceConstraintsFromRuleEntries(
+    evalRules.filter(
+      (rule): rule is { type: string; value?: unknown; server?: unknown } =>
+        Boolean(rule) &&
+        typeof rule === 'object' &&
+        typeof (rule as { type?: unknown }).type === 'string'
+    )
+  );
+  const hasResourceConstraints = Object.keys(resourceConstraints).length > 0;
+  if (
+    !hasToolConstraints &&
+    !hasToolSequence &&
+    !hasResponseAssertions &&
+    !hasAgentAssertions &&
+    !hasResourceConstraints
+  )
     return undefined;
   return {
+    ...resourceConstraints,
     ...(hasToolConstraints
       ? {
           tool_constraints: {

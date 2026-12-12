@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import {
+  normalizeSourceConfig,
   expandConfigForAgents,
   loadConfig,
   normalizeLibraryAgents,
@@ -1311,5 +1312,67 @@ describe('readLibraryAgentsAndServers', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('resource and skill constraints in configs', () => {
+  const yamlLines = (skill: string) => [
+    'servers:',
+    '  tracker: { transport: http, url: "http://localhost:1" }',
+    'agents: {}',
+    'scenarios:',
+    '  - id: triage',
+    '    servers: [tracker]',
+    '    prompt: Triage',
+    '    eval:',
+    '      resource_constraints:',
+    '        required_resources: ["skill://issue-triage/routing.md"]',
+    '        forbidden_resources: [{ uri: "docs://internal", server: tracker }]',
+    '      skill_constraints:',
+    `        required_skills: [{ uri: "${skill}", server: tracker }]`
+  ];
+
+  it('loads both rule groups from YAML unchanged', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mcplab-config-'));
+    try {
+      const configPath = join(dir, 'config.yaml');
+      writeFileSync(configPath, yamlLines('skill://issue-triage/SKILL.md').join('\n'), 'utf8');
+      expect(loadConfig(configPath).config.scenarios[0].eval).toEqual({
+        resource_constraints: {
+          required_resources: ['skill://issue-triage/routing.md'],
+          forbidden_resources: [{ uri: 'docs://internal', server: 'tracker' }]
+        },
+        skill_constraints: {
+          required_skills: [{ uri: 'skill://issue-triage/SKILL.md', server: 'tracker' }]
+        }
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a skill entry that is not a SKILL.md URI on load and on write', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mcplab-config-'));
+    try {
+      const configPath = join(dir, 'config.yaml');
+      writeFileSync(configPath, yamlLines('skill://issue-triage/routing.md').join('\n'), 'utf8');
+      expect(() => loadConfig(configPath)).toThrow('SKILL.md URI');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    expect(() =>
+      normalizeSourceConfig(
+        {
+          scenarios: [
+            {
+              id: 'triage',
+              prompt: 'Triage',
+              eval: { skill_constraints: { required_skills: ['skill://x/routing.md'] } }
+            }
+          ]
+        } as any,
+        { forWrite: true }
+      )
+    ).toThrow('SKILL.md URI');
   });
 });

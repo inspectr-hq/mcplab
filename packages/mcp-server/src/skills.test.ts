@@ -6,6 +6,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { afterEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
 const originalEnv = { ...process.env };
 const roots: string[] = [];
@@ -143,6 +144,136 @@ describe('registerSkills', () => {
     } finally {
       await client.close();
       await server.close();
+    }
+  });
+});
+
+describe('registerSkillDiscovery', () => {
+  async function connect(setup: (server: McpServer) => void) {
+    const server = new McpServer({ name: 'skill-server', version: '1.0.0' });
+    const client = new Client({ name: 'skill-client', version: '1.0.0' });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    setup(server);
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    return {
+      client,
+      close: async () => {
+        await client.close();
+        await server.close();
+      }
+    };
+  }
+  const anyResult = z.object({}).passthrough();
+
+  it('advertises the extension and lists skills with sha256 digests and sizes', async () => {
+    makeFixtureSkillsDir();
+    const { registerSkillDiscovery, registerSkills, SKILLS_EXTENSION_ID } =
+      await import('./skills.js');
+    const { client, close } = await connect((server) =>
+      registerSkillDiscovery(server.server, registerSkills(server))
+    );
+    try {
+      expect(client.getServerCapabilities()?.extensions).toEqual({ [SKILLS_EXTENSION_ID]: {} });
+      const listed: any = await client.request({ method: 'skills/list', params: {} }, anyResult);
+      const skillBytes = Buffer.from(
+        '---\nname: demo-skill\ndescription: A demo skill for tests.\n---\n\n# Demo Skill\n'
+      );
+      expect(listed).toEqual({
+        resultType: 'complete',
+        ttlMs: 300000,
+        cacheScope: 'public',
+        skills: [
+          {
+            uri: 'skill://demo-skill/SKILL.md',
+            frontmatter: { name: 'demo-skill', description: 'A demo skill for tests.' },
+            resources: [
+              {
+                uri: 'skill://demo-skill/SKILL.md',
+                digest: `sha256:${createHash('sha256').update(skillBytes).digest('hex')}`,
+                size: skillBytes.byteLength
+              },
+              {
+                uri: 'skill://demo-skill/references/notes.md',
+                digest: `sha256:${createHash('sha256').update('# Notes\n').digest('hex')}`,
+                size: 8
+              }
+            ]
+          }
+        ]
+      });
+      // Every advertised file is readable through resources/read with matching bytes.
+      for (const file of listed.skills[0].resources) {
+        const { contents } = await client.readResource({ uri: file.uri });
+        const text = (contents[0] as { text: string }).text;
+        expect(`sha256:${createHash('sha256').update(text).digest('hex')}`).toBe(file.digest);
+      }
+    } finally {
+      await close();
+    }
+  });
+
+  it('gets one skill by its SKILL.md URI and rejects unknown URIs and cursors', async () => {
+    makeFixtureSkillsDir();
+    const { registerSkillDiscovery, registerSkills } = await import('./skills.js');
+    const { client, close } = await connect((server) =>
+      registerSkillDiscovery(server.server, registerSkills(server))
+    );
+    try {
+      const got: any = await client.request(
+        { method: 'skills/get', params: { uri: 'skill://demo-skill/SKILL.md' } },
+        anyResult
+      );
+      expect(got).toMatchObject({
+        resultType: 'complete',
+        ttlMs: 300000,
+        cacheScope: 'public',
+        skill: { uri: 'skill://demo-skill/SKILL.md' }
+      });
+      await expect(
+        client.request(
+          { method: 'skills/get', params: { uri: 'skill://other/SKILL.md' } },
+          anyResult
+        )
+      ).rejects.toMatchObject({ code: -32602 });
+      await expect(
+        client.request({ method: 'skills/list', params: { cursor: 'next' } }, anyResult)
+      ).rejects.toMatchObject({ code: -32602 });
+    } finally {
+      await close();
+    }
+  });
+
+  it('does not advertise a skill whose frontmatter name differs from its directory', async () => {
+    const root = makeFixtureSkillsDir();
+    mkdirSync(join(root, 'renamed'));
+    writeFileSync(
+      join(root, 'renamed', 'SKILL.md'),
+      '---\nname: other-name\ndescription: Mismatched.\n---\n'
+    );
+    const { loadSkills, toSkillDiscoveryEntry } = await import('./skills.js');
+    const byName = Object.fromEntries(loadSkills({ error: () => {} }).map((s) => [s.name, s]));
+    expect(toSkillDiscoveryEntry(byName['renamed'])).toBeUndefined();
+    expect(toSkillDiscoveryEntry(byName['demo-skill'])?.uri).toBe('skill://demo-skill/SKILL.md');
+  });
+
+  it('serves the bundled mcplab-assistant skill through the configured server', async () => {
+    delete process.env.MCPLAB_SKILLS_DIR;
+    const { registerSkillDiscovery, registerSkills } = await import('./skills.js');
+    const { client, close } = await connect((server) =>
+      registerSkillDiscovery(server.server, registerSkills(server))
+    );
+    try {
+      const got: any = await client.request(
+        { method: 'skills/get', params: { uri: 'skill://mcplab-assistant/SKILL.md' } },
+        anyResult
+      );
+      expect(got.skill.frontmatter.name).toBe('mcplab-assistant');
+      expect(got.skill.resources.map((file: { uri: string }) => file.uri)).toContain(
+        'skill://mcplab-assistant/references/config-recipes.md'
+      );
+    } finally {
+      await close();
     }
   });
 });

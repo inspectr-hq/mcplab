@@ -18,7 +18,8 @@ import {
   readBrowserProviderProfiles,
   validateBrowserProviderProfile,
   serializeBrowserProviderProfile,
-  validateEvalToolRules
+  validateEvalToolRules,
+  validateEvalResourceRules
 } from '@inspectr/mcplab-core';
 import { ensureInsideRoot, safeFileName } from './store-utils.js';
 import { sanitizeBrowserProviderProposalDiagnostics } from './browser-provider-learning.js';
@@ -211,6 +212,7 @@ export function writeLibraries(
 ) {
   for (const scenario of libraries.scenarios ?? []) {
     validateEvalToolRules(scenario.eval, `Test case "${scenario.id}"`);
+    validateEvalResourceRules(scenario.eval, `Test case "${scenario.id}"`);
   }
   const browserProviders = libraries.browserProviders
     ? Object.fromEntries(

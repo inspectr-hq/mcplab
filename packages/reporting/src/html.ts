@@ -3,6 +3,8 @@ import {
   type ScenarioAggregate,
   formatToolExpression,
   formatToolSequenceLabel,
+  buildResourceCheckResults,
+  isResourceCheckType,
   type ResultsJson
 } from '@inspectr/mcplab-core';
 
@@ -98,6 +100,17 @@ export function renderHtml(results: ResultsJson): string {
         })
         .join('\n');
 
+      const resourceCheckRows = resourceCheckSummaryRows(scenario);
+      const resourceCheckSection = resourceCheckRows
+        ? `
+          <h4>Resource and skill checks</h4>
+          <table>
+            <thead><tr><th>Check</th><th>Passed</th><th>Failed</th><th>Not evaluated</th></tr></thead>
+            <tbody>${resourceCheckRows}</tbody>
+          </table>
+`
+        : '';
+
       const toolRows = Object.entries(scenario.tool_usage_frequency)
         .map(([tool, count]) => `<tr><td>${escapeHtml(tool)}</td><td>${count}</td></tr>`)
         .join('\n');
@@ -147,7 +160,7 @@ export function renderHtml(results: ResultsJson): string {
             <thead><tr><th>Tool</th><th>Used (runs)</th></tr></thead>
             <tbody>${forbiddenRows || '<tr><td colspan="2">No forbidden tools</td></tr>'}</tbody>
           </table>
-
+${resourceCheckSection}
           <h4>Tool usage</h4>
           <table>
             <thead><tr><th>Tool</th><th>Count</th></tr></thead>
@@ -430,4 +443,24 @@ export function renderHtml(results: ResultsJson): string {
 </body>
 </html>
   `.trim();
+}
+
+/** One row per declared resource or skill check, counting run statuses by check label. */
+function resourceCheckSummaryRows(scenario: ScenarioAggregate): string {
+  const declared = buildResourceCheckResults(scenario.eval, 'not_executed');
+  if (!declared.length) return '';
+  return declared
+    .map(({ label }) => {
+      const counts = { passed: 0, failed: 0, unavailable: 0 };
+      for (const run of scenario.runs) {
+        const check = run.check_results?.find(
+          (result) => isResourceCheckType(result.type) && result.label === label
+        );
+        if (check?.status === 'passed') counts.passed += 1;
+        else if (check?.status === 'failed') counts.failed += 1;
+        else counts.unavailable += 1;
+      }
+      return `<tr><td>${escapeHtml(label)}</td><td>${counts.passed}</td><td>${counts.failed}</td><td>${counts.unavailable}</td></tr>`;
+    })
+    .join('\n');
 }

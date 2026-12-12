@@ -64,3 +64,39 @@ describe.each(['tool_input_assertions', 'tool_output_assertions'])(
     });
   }
 );
+
+describe('resource and skill constraint schema', () => {
+  const withEval = (evalRules: unknown) =>
+    validate({
+      scenarios: [
+        { id: 'triage', prompt: 'Triage', mcp_servers: [{ ref: 'tracker' }], eval: evalRules }
+      ]
+    });
+
+  it('accepts URI strings and server-qualified entries', () => {
+    expect(
+      withEval({
+        resource_constraints: {
+          required_resources: ['skill://issue-triage/routing.md'],
+          forbidden_resources: [{ uri: 'docs://internal', server: 'tracker' }]
+        },
+        skill_constraints: {
+          required_skills: [{ uri: 'skill://acme/issue-triage/SKILL.md', server: 'tracker' }],
+          forbidden_skills: ['skill://billing/SKILL.md']
+        }
+      })
+    ).toBe(true);
+  });
+
+  it.each([
+    { resource_constraints: { required_resources: [''] } },
+    { resource_constraints: { required_resources: ['has space'] } },
+    { resource_constraints: { required_resources: [{ uri: 'docs://a', extra: true }] } },
+    { resource_constraints: { required_resources: [{ server: 'tracker' }] } },
+    { resource_constraints: { other: [] } },
+    { skill_constraints: { required_skills: ['skill://issue-triage/routing.md'] } },
+    { skill_constraints: { forbidden_skills: [{ uri: 'skill://x/SKILL.md', server: '' }] } }
+  ])('rejects malformed entries %#', (evalRules) => {
+    expect(withEval(evalRules)).toBe(false);
+  });
+});

@@ -133,7 +133,9 @@ export function projectEvaluationResult(params: {
       ...(Object.keys(langsmithTraceUrls).length > 0
         ? { langsmith_trace_urls: langsmithTraceUrls }
         : {}),
-      ...(Object.keys(langfuseTraceUrls).length > 0 ? { langfuse_trace_urls: langfuseTraceUrls } : {}),
+      ...(Object.keys(langfuseTraceUrls).length > 0
+        ? { langfuse_trace_urls: langfuseTraceUrls }
+        : {}),
       ...(rerunAgents.length > 0 ? { rerun_agents: rerunAgents } : {}),
       ...(rerunScenarioIds.length > 0 ? { rerun_scenario_ids: rerunScenarioIds } : {}),
       ...(serverOverrideAll ? { rerun_server_override_all: [...serverOverrideAll] } : {}),

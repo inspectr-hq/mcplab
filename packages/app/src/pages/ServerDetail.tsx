@@ -200,10 +200,7 @@ const ServerDetail = () => {
       try {
         result = await source.discoverToolsForAnalysis({ serverNames: [form.id] });
       } catch (err) {
-        if (
-          form.authType !== 'oauth2' ||
-          (err as { status?: number })?.status !== 401
-        ) {
+        if (form.authType !== 'oauth2' || (err as { status?: number })?.status !== 401) {
           throw err;
         }
         await ensureOAuthForServers({ serverNames: [form.id], source });

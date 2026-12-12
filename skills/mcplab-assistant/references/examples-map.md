@@ -25,6 +25,12 @@ Map user goals to reliable starting points.
 - "I need to verify how an MCP tool was called."
   Prefer `tool_input_contains`, `tool_input_regex`, or `tool_input_jsonpath` for deterministic requirements. Use `agent_check` with `agent_context.include_tool_inputs: true` when interpreting the arguments is semantic.
 
+- "I need to check that the agent used a skill or read a document."
+  Use `skill_constraints.required_skills` with the exact `SKILL.md` URI and `resource_constraints.required_resources` for supporting files or plain resources; see "Resource and Skill Read Checks" in `SKILL.md` and the `eval` section of `references/config-recipes.md`. Pair them with tool or response checks for the outcome.
+
+- "I need to catch the agent loading the wrong skill."
+  Use `skill_constraints.forbidden_skills` (or `resource_constraints.forbidden_resources`) with the exact URI; any read request fails the check.
+
 ## Selection Heuristic
 
 1. Start from the smallest valid config.

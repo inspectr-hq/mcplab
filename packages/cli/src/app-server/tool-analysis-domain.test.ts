@@ -16,19 +16,15 @@ describe('discoverMcpToolsForServers', () => {
     const server = { transport: 'http' as const, url: 'https://example.com/mcp' };
     const connect = vi
       .spyOn(McpClientManager.prototype, 'connectAll')
-      .mockRejectedValueOnce(
-        new Error('Streamable HTTP error: {"error": "invalid_token"}')
-      )
+      .mockRejectedValueOnce(new Error('Streamable HTTP error: {"error": "invalid_token"}'))
       .mockResolvedValueOnce();
     vi.spyOn(McpClientManager.prototype, 'disconnectAll').mockResolvedValue();
     vi.spyOn(McpClientManager.prototype, 'listTools').mockResolvedValue([]);
     const refreshOAuthHeaders = vi.fn().mockResolvedValue({ authorization: 'Bearer fresh' });
     try {
-      const result = await discoverMcpToolsForServers(
-        { demo: server },
-        ['demo'],
-        { refreshOAuthHeaders }
-      );
+      const result = await discoverMcpToolsForServers({ demo: server }, ['demo'], {
+        refreshOAuthHeaders
+      });
       expect(result.servers[0].warnings).toEqual([]);
       expect(refreshOAuthHeaders).toHaveBeenCalledOnce();
       expect(connect).toHaveBeenCalledTimes(2);
@@ -47,17 +43,15 @@ describe('discoverMcpToolsForServers', () => {
       .mockRejectedValue(new Error('Streamable HTTP error: {"error": "invalid_token"}'));
     const disconnect = vi.spyOn(McpClientManager.prototype, 'disconnectAll').mockResolvedValue();
     const refreshOAuthHeaders = vi.fn().mockResolvedValue({ authorization: 'Bearer fresh' });
-    const reauthorizeOAuth = vi
-      .fn()
-      .mockRejectedValue(
-        new OAuthAuthorizationRequiredError([
-          {
-            serverName: 'demo',
-            runtimeSessionId: 'oauthrt-new',
-            message: 'OAuth authorization required for server \'demo\'.'
-          }
-        ])
-      );
+    const reauthorizeOAuth = vi.fn().mockRejectedValue(
+      new OAuthAuthorizationRequiredError([
+        {
+          serverName: 'demo',
+          runtimeSessionId: 'oauthrt-new',
+          message: "OAuth authorization required for server 'demo'."
+        }
+      ])
+    );
     try {
       await expect(
         discoverMcpToolsForServers({ demo: server }, ['demo'], {
@@ -87,11 +81,9 @@ describe('discoverMcpToolsForServers', () => {
       .mockResolvedValueOnce([]);
     const refreshOAuthHeaders = vi.fn().mockResolvedValue({ authorization: 'Bearer fresh' });
     try {
-      const result = await discoverMcpToolsForServers(
-        { demo: server },
-        ['demo'],
-        { refreshOAuthHeaders }
-      );
+      const result = await discoverMcpToolsForServers({ demo: server }, ['demo'], {
+        refreshOAuthHeaders
+      });
       expect(result.servers[0].warnings).toEqual([]);
       expect(connect).toHaveBeenCalledTimes(2);
       expect(listTools).toHaveBeenCalledTimes(2);

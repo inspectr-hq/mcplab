@@ -345,9 +345,13 @@ export class McpClientManager {
     };
   }
 
-  async listResources(serverName: string, signal?: AbortSignal): Promise<McpResourceInfo[]> {
+  async listResources(
+    serverName: string,
+    signal?: AbortSignal,
+    requestHeaders?: Record<string, string>
+  ): Promise<McpResourceInfo[]> {
     if (!this.getServerFeatures(serverName).resources) return [];
-    const client = this.getClient(serverName);
+    const client = await this.getRequestClient(serverName, requestHeaders, signal);
     return collectListPages(
       async (params) => {
         const { resources, nextCursor } = await client.listResources(params, { signal });
@@ -366,10 +370,11 @@ export class McpClientManager {
 
   async listResourceTemplates(
     serverName: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    requestHeaders?: Record<string, string>
   ): Promise<McpResourceTemplateInfo[]> {
     if (!this.getServerFeatures(serverName).resources) return [];
-    const client = this.getClient(serverName);
+    const client = await this.getRequestClient(serverName, requestHeaders, signal);
     return collectListPages(
       async (params) => {
         const { resourceTemplates, nextCursor } = await client.listResourceTemplates(params, {
@@ -405,10 +410,12 @@ export class McpClientManager {
   async readResource(
     serverName: string,
     uri: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    requestHeaders?: Record<string, string>
   ): Promise<McpResourceContent[]> {
+    const client = await this.getRequestClient(serverName, requestHeaders, signal);
     try {
-      const result = await this.getClient(serverName).readResource({ uri }, { signal });
+      const result = await client.readResource({ uri }, { signal });
       return (result.contents ?? []).map((content: any) => ({
         uri: content.uri,
         ...(content.mimeType ? { mimeType: content.mimeType } : {}),
@@ -596,6 +603,17 @@ export class McpClientManager {
         // Best-effort shutdown: ignore close errors while evicting.
       }
     }
+  }
+
+  /** The shared client, or a scoped client when the request carries its own headers. */
+  private async getRequestClient(
+    serverName: string,
+    requestHeaders: Record<string, string> | undefined,
+    signal?: AbortSignal
+  ): Promise<Client> {
+    return requestHeaders && Object.keys(requestHeaders).length > 0
+      ? this.getOrCreateScopedClient(serverName, requestHeaders, signal)
+      : this.getClient(serverName);
   }
 
   private async getOrCreateScopedClient(

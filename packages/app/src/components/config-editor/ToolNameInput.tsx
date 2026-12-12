@@ -14,6 +14,10 @@ export type ToolNameInputProps = {
   onLoadTools: () => Promise<void>;
   onEnter?: () => void;
   inputLabel?: string;
+  /** Wording for what is suggested; defaults describe MCP tool names. */
+  placeholder?: string;
+  suggestionNoun?: string;
+  valueNoun?: string;
 };
 
 export function ToolNameInput({
@@ -25,7 +29,10 @@ export function ToolNameInput({
   canLoadTools,
   onLoadTools,
   onEnter,
-  inputLabel
+  inputLabel,
+  placeholder = 'Tool name',
+  suggestionNoun = 'tool',
+  valueNoun = 'name'
 }: ToolNameInputProps) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -37,12 +44,12 @@ export function ToolNameInput({
   const showList = open && availableTools !== null && !error && matches.length > 0;
   const selectedIndex = activeIndex < matches.length ? activeIndex : -1;
   const browseLabel = loading
-    ? 'Loading tool suggestions'
+    ? `Loading ${suggestionNoun} suggestions`
     : availableTools === null && canLoadTools && !error
-      ? 'Load tool suggestions'
+      ? `Load ${suggestionNoun} suggestions`
       : open
-        ? 'Hide tool suggestions'
-        : 'Show tool suggestions';
+        ? `Hide ${suggestionNoun} suggestions`
+        : `Show ${suggestionNoun} suggestions`;
   const selectTool = (tool: string) => {
     onChange(tool);
     setOpen(false);
@@ -122,7 +129,7 @@ export function ToolNameInput({
                 setActiveIndex(-1);
               }
             }}
-            placeholder="Tool name"
+            placeholder={placeholder}
             className="h-8 pr-9 text-xs font-mono"
           />
           <PopoverTrigger asChild>
@@ -155,12 +162,13 @@ export function ToolNameInput({
         >
           {!canLoadTools ? (
             <p className="px-2 py-2 text-xs text-muted-foreground">
-              Select a server to browse tool names. You can still type any name.
+              Select a server to browse {suggestionNoun} {valueNoun}s. You can still type any{' '}
+              {valueNoun}.
             </p>
           ) : error && !loading ? (
             <div className="flex items-center justify-between gap-2 px-2 py-1.5">
               <p className="text-xs text-muted-foreground">
-                Suggestions unavailable. You can still type any name.
+                Suggestions unavailable. You can still type any {valueNoun}.
               </p>
               <Button
                 type="button"
@@ -174,7 +182,7 @@ export function ToolNameInput({
             </div>
           ) : availableTools === null ? null : availableTools.length === 0 ? (
             <p className="px-2 py-2 text-xs text-muted-foreground">
-              No tools found. You can still type any name.
+              No {suggestionNoun}s found. You can still type any {valueNoun}.
             </p>
           ) : matches.length === 0 ? (
             <p className="px-2 py-2 text-xs text-muted-foreground">No matching suggestions.</p>
@@ -182,7 +190,7 @@ export function ToolNameInput({
             <div
               id={listId}
               role="listbox"
-              aria-label="Available tools"
+              aria-label={`Available ${suggestionNoun}s`}
               className="max-h-56 overflow-y-auto"
             >
               {matches.map((tool, index) => (

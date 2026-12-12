@@ -580,3 +580,236 @@ describe('models that reject temperature', () => {
     ).rejects.toThrow('400 max_tokens is too large');
   });
 });
+
+describe('runAgentScenario resource reads', () => {
+  const SKILL = 'skill://issue-triage/SKILL.md';
+  const agent = { provider: 'openai', model: 'gpt-test' } as any;
+  const searchTool = { name: 'search', inputSchema: { type: 'object', properties: {} } };
+  const readResourceTool = {
+    name: 'read_resource',
+    inputSchema: {
+      type: 'object',
+      properties: { uri: { type: 'string' } },
+      required: ['uri']
+    }
+  };
+  const callTurn = (name: string, args: Record<string, unknown>) => ({
+    choices: [
+      {
+        message: {
+          content: '',
+          tool_calls: [
+            {
+              id: `call-${name}`,
+              type: 'function',
+              function: { name, arguments: JSON.stringify(args) }
+            }
+          ]
+        }
+      }
+    ]
+  });
+  const finalTurn = { choices: [{ message: { content: 'Done', tool_calls: [] } }] };
+  const offeredToolNames = (call: number) =>
+    (openAiCreate.mock.calls[call][0].tools ?? []).map((tool: any) => tool.function.name);
+
+  afterEach(() => openAiCreate.mockReset());
+
+  it('offers resource actions only for checked scenarios and resource servers', async () => {
+    openAiCreate
+      .mockReset()
+      .mockResolvedValueOnce(callTurn('read_mcp_resource', { server: 'tracker', uri: SKILL }))
+      .mockResolvedValueOnce(callTurn('search', {}))
+      .mockResolvedValueOnce(finalTurn);
+    const mcp = {
+      listTools: vi.fn(async (server: string) => (server === 'tracker' ? [searchTool] : [])),
+      getServerFeatures: vi.fn((server: string) => ({
+        tools: true,
+        resources: server === 'tracker',
+        prompts: false
+      })),
+      readResource: vi.fn().mockResolvedValue([{ uri: SKILL, text: '# Triage' }]),
+      callTool: vi.fn().mockResolvedValue({ content: [] })
+    };
+    const signal = new AbortController().signal;
+    const run = await runAgentScenario({
+      scenario: {
+        id: 'triage',
+        prompt: 'Triage',
+        servers: ['tracker', 'plain'],
+        agent: 'agent',
+        eval: { skill_constraints: { required_skills: [SKILL] } }
+      } as any,
+      agent,
+      mcp: mcp as any,
+      requestId: 'req-1',
+      signal,
+      maxTurns: 4
+    });
+
+    expect(offeredToolNames(0)).toEqual(['search', 'list_mcp_resources', 'read_mcp_resource']);
+    const readSchema = openAiCreate.mock.calls[0][0].tools[2].function.parameters;
+    expect(readSchema.properties.server.enum).toEqual(['tracker']);
+    expect(mcp.readResource).toHaveBeenCalledWith('tracker', SKILL, signal, {
+      'x-request-id': 'req-1'
+    });
+    expect(run.resourceAccesses).toEqual([
+      {
+        server: 'tracker',
+        method: 'resources/read',
+        uri: SKILL,
+        ok: true,
+        contents: 1,
+        has_text: true
+      }
+    ]);
+    expect(run.toolSequence).toEqual(['search']);
+    expect(run.toolCalls.map((call) => call.name)).toEqual(['search']);
+    expect(run.toolDurationsMs).toHaveLength(1);
+    expect(run.availableToolNames).toEqual(['search']);
+    expect(
+      run.traceMessages.some((message) =>
+        message.content.some(
+          (block) => block.type === 'tool_use' && block.name === 'read_mcp_resource'
+        )
+      )
+    ).toBe(true);
+  });
+
+  it('keeps the tool list unchanged for scenarios without resource checks', async () => {
+    openAiCreate.mockReset().mockResolvedValueOnce(finalTurn);
+    const mcp = { listTools: vi.fn().mockResolvedValue([searchTool]), getServerFeatures: vi.fn() };
+    const run = await runAgentScenario({
+      scenario: {
+        id: 'plain',
+        prompt: 'Search',
+        servers: ['tracker'],
+        agent: 'agent',
+        eval: { tool_constraints: { required_tools: ['search'] } }
+      } as any,
+      agent,
+      mcp: mcp as any
+    });
+    expect(offeredToolNames(0)).toEqual(['search']);
+    expect(mcp.getServerFeatures).not.toHaveBeenCalled();
+    expect(run.resourceAccesses).toEqual([]);
+  });
+
+  it('records server read_resource calls as both tool calls and resource reads', async () => {
+    openAiCreate
+      .mockReset()
+      .mockResolvedValueOnce(callTurn('read_resource', { uri: SKILL }))
+      .mockResolvedValueOnce(finalTurn);
+    const mcp = {
+      listTools: vi.fn().mockResolvedValue([readResourceTool]),
+      callTool: vi.fn().mockResolvedValue({ content: [{ type: 'text', text: '# Triage' }] })
+    };
+    const run = await runAgentScenario({
+      scenario: { id: 'fallback', prompt: 'Triage', servers: ['tracker'], agent: 'agent' } as any,
+      agent,
+      mcp: mcp as any,
+      maxTurns: 2
+    });
+    expect(run.toolSequence).toEqual(['read_resource']);
+    expect(run.resourceAccesses).toEqual([
+      {
+        server: 'tracker',
+        method: 'resources/read',
+        uri: SKILL,
+        via: 'tool',
+        ok: true,
+        contents: 1,
+        has_text: true
+      }
+    ]);
+  });
+
+  it('records requested reads as failed when request headers cannot be resolved', async () => {
+    openAiCreate
+      .mockReset()
+      .mockResolvedValueOnce({
+        choices: [
+          {
+            message: {
+              content: '',
+              tool_calls: [
+                {
+                  id: 'call-action',
+                  type: 'function',
+                  function: {
+                    name: 'read_mcp_resource',
+                    arguments: JSON.stringify({ server: 'tracker', uri: SKILL })
+                  }
+                },
+                {
+                  id: 'call-tool',
+                  type: 'function',
+                  function: { name: 'read_resource', arguments: JSON.stringify({ uri: SKILL }) }
+                }
+              ]
+            }
+          }
+        ]
+      })
+      .mockResolvedValueOnce(finalTurn);
+    const mcp = {
+      listTools: vi.fn().mockResolvedValue([readResourceTool]),
+      getServerFeatures: vi.fn().mockReturnValue({ tools: true, resources: true, prompts: false }),
+      readResource: vi.fn(),
+      callTool: vi.fn()
+    };
+    const resolveServerRequestHeaders = vi
+      .fn()
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error('token expired'));
+    const run = await runAgentScenario({
+      scenario: {
+        id: 'forbidden',
+        prompt: 'Triage',
+        servers: ['tracker'],
+        agent: 'agent',
+        eval: { skill_constraints: { forbidden_skills: [SKILL] } }
+      } as any,
+      agent,
+      mcp: mcp as any,
+      resolveServerRequestHeaders,
+      maxTurns: 2
+    });
+
+    expect(mcp.readResource).not.toHaveBeenCalled();
+    expect(mcp.callTool).not.toHaveBeenCalled();
+    const error = 'Failed to resolve MCP auth headers: token expired';
+    expect(run.resourceAccesses).toEqual([
+      { server: 'tracker', method: 'resources/read', uri: SKILL, ok: false, error },
+      { server: 'tracker', method: 'resources/read', uri: SKILL, via: 'tool', ok: false, error }
+    ]);
+    const { evaluateResourceChecks } = await import('./resource-checks.js');
+    expect(
+      evaluateResourceChecks(
+        { skill_constraints: { forbidden_skills: [SKILL] } },
+        run.resourceAccesses,
+        ['tracker']
+      ).check_results[0].status
+    ).toBe('failed');
+  });
+
+  it('rejects a server tool that clashes with a resource action name', async () => {
+    const mcp = {
+      listTools: vi.fn().mockResolvedValue([{ name: 'read_mcp_resource' }]),
+      getServerFeatures: vi.fn().mockReturnValue({ tools: true, resources: true, prompts: false })
+    };
+    await expect(
+      runAgentScenario({
+        scenario: {
+          id: 'clash',
+          prompt: 'Read',
+          servers: ['tracker'],
+          agent: 'agent',
+          eval: { resource_constraints: { required_resources: ['docs://a'] } }
+        } as any,
+        agent,
+        mcp: mcp as any
+      })
+    ).rejects.toThrow('Duplicate tool name across servers: read_mcp_resource');
+  });
+});
