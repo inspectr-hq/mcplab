@@ -1,5 +1,16 @@
 # @inspectr/mcplab-reporting
 
+## 1.6.0
+
+### Minor Changes
+
+- feat: Add resource/skill checks
+
+### Patch Changes
+
+- Updated dependencies
+  - @inspectr/mcplab-core@1.31.0
+
 ## 1.5.4
 
 ### Patch Changes

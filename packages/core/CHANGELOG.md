@@ -1,5 +1,11 @@
 # @inspectr/mcplab-core
 
+## 1.31.0
+
+### Minor Changes
+
+- feat: Add resource/skill checks
+
 ## 1.30.1
 
 ### Patch Changes
