@@ -729,6 +729,8 @@ function ScenarioCard({
     setResourceSuggestions(null);
     setResourceSuggestionsError(null);
     setResourceSuggestionsLoading(false);
+    // A pinned server the scenario no longer uses would make the new check unsatisfiable.
+    setNewRuleServer((current) => (serverIdsKey.split('|').includes(current) ? current : ''));
   }, [serverIdsKey]);
 
   useEffect(() => {

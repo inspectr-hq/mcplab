@@ -273,6 +273,39 @@ describe('ScenarioForm checks editor', () => {
     expect(screen.queryByText('skill://stale/SKILL.md')).not.toBeInTheDocument();
   });
 
+  it('drops a pinned server once the scenario no longer uses it', async () => {
+    const onChange = vi.fn();
+    const servers = [
+      { id: 'tracker', name: 'Tracker', transport: 'streamable-http', url: 'https://t/mcp' },
+      { id: 'docs', name: 'Docs', transport: 'streamable-http', url: 'https://d/mcp' }
+    ] as ServerConfig[];
+    const form = (serverIds: string[]) => (
+      <ScenarioForm
+        scenarios={[{ ...baseScenario(), serverIds }]}
+        agents={[] as AgentConfig[]}
+        servers={servers}
+        onChange={onChange}
+      />
+    );
+    const { rerender } = render(form(['tracker', 'docs']));
+    fireEvent.click(screen.getAllByRole('combobox')[1]);
+    fireEvent.click(screen.getByText('Required Resource'));
+    fireEvent.click(screen.getByRole('combobox', { name: 'Server serving the resource' }));
+    fireEvent.click(screen.getByRole('option', { name: 'tracker' }));
+
+    rerender(form(['docs']));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Resource URI' }), {
+      target: { value: 'docs://guide.md' }
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add' })[0]);
+
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    const updated = onChange.mock.calls.at(-1)?.[0] as Scenario[];
+    expect(updated[0]?.evalRules).toEqual([
+      { type: 'required_resource', value: 'docs://guide.md' }
+    ]);
+  });
+
   it('adds a forbidden resource check for any selected server', async () => {
     const onChange = vi.fn();
     render(
