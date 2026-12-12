@@ -3,6 +3,9 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'n
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
+import { z } from 'zod';
+import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 
 export type SkillManifestEntry = {
   path: string;
@@ -19,6 +22,8 @@ export type LoadedSkill = {
   name: string;
   frontmatterName?: string;
   description: string;
+  /** All author-written frontmatter fields, passed through to Skills extension discovery. */
+  frontmatter: Record<string, unknown>;
   /** Relative file paths within the skill directory, SKILL.md always first. */
   files: string[];
   manifest: SkillManifest;
@@ -35,19 +40,26 @@ export function resolveSkillsDir(): string {
   return repositorySkills;
 }
 
-function parseSkillFrontmatter(skillMdContent: string): { name?: string; description: string } {
+function parseSkillFrontmatter(skillMdContent: string): {
+  name?: string;
+  description: string;
+  fields: Record<string, unknown>;
+} {
   const match = skillMdContent.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-  if (!match) return { description: '' };
+  if (!match) return { description: '', fields: {} };
   try {
     const frontmatter = parseYaml(match[1]);
-    if (!frontmatter || typeof frontmatter !== 'object') return { description: '' };
-    const { name, description } = frontmatter as Record<string, unknown>;
+    if (!frontmatter || typeof frontmatter !== 'object' || Array.isArray(frontmatter))
+      return { description: '', fields: {} };
+    const fields = frontmatter as Record<string, unknown>;
+    const { name, description } = fields;
     return {
       name: typeof name === 'string' ? name.trim() || undefined : undefined,
-      description: typeof description === 'string' ? description.trim() : ''
+      description: typeof description === 'string' ? description.trim() : '',
+      fields
     };
   } catch {
-    return { description: '' };
+    return { description: '', fields: {} };
   }
 }
 
@@ -101,6 +113,7 @@ function loadSkill(skillsRoot: string, name: string, logger: Pick<Console, 'erro
     name,
     frontmatterName: frontmatter.name,
     description: frontmatter.description,
+    frontmatter: frontmatter.fields,
     files: orderedFiles,
     manifest: { name, files: manifestFiles }
   };
@@ -199,6 +212,7 @@ export function registerSkills(
   logger: Pick<Console, 'error'> = console
 ): LoadedSkill[] {
   const skills = loadSkills(logger);
+  const registered: LoadedSkill[] = [];
   for (const skill of skills) {
     // Isolate one skill's resource registration from the rest, mirroring loadSkills' per-skill
     // try/catch above: a single bad skill (e.g. a URI collision from a file literally named
@@ -237,9 +251,93 @@ export function registerSkills(
           ]
         })
       );
+      registered.push(skill);
     } catch (error) {
       logger.error(`[mcplab-mcp] failed to register resources for skill '${skill.name}':`, error);
     }
   }
-  return skills;
+  return registered;
+}
+
+/** MCP Skills extension (beta): https://skills.extensions.modelcontextprotocol.io/specification/beta/skills */
+export const SKILLS_EXTENSION_ID = 'io.modelcontextprotocol/skills';
+const SKILL_CACHE = { ttlMs: 300_000, cacheScope: 'public' } as const;
+const MAX_SKILL_RESOURCES = 512;
+const MAX_SKILL_BYTES = 16 * 1024 * 1024;
+
+export type SkillDiscoveryEntry = {
+  uri: string;
+  frontmatter: Record<string, unknown> & { name: string; description: string };
+  resources: Array<{ uri: string; digest: string; size: number }>;
+};
+
+/**
+ * The Skills extension entry for a served skill, or undefined when the skill cannot be
+ * advertised: its frontmatter must name the skill directory and describe it, and the files
+ * must stay within the per-skill limits.
+ */
+export function toSkillDiscoveryEntry(skill: LoadedSkill): SkillDiscoveryEntry | undefined {
+  const files = skill.manifest.files;
+  const totalBytes = files.reduce((sum, file) => sum + file.bytes, 0);
+  if (
+    skill.frontmatterName !== skill.name ||
+    !skill.description ||
+    files.length > MAX_SKILL_RESOURCES ||
+    totalBytes > MAX_SKILL_BYTES
+  )
+    return undefined;
+  return {
+    uri: `skill://${skill.name}/SKILL.md`,
+    frontmatter: { ...skill.frontmatter, name: skill.name, description: skill.description },
+    resources: files.map((file) => ({
+      uri: `skill://${skill.name}/${file.path}`,
+      digest: `sha256:${file.sha256}`,
+      size: file.bytes
+    }))
+  };
+}
+
+export type MinimalRequestServer = Pick<Server, 'registerCapabilities' | 'setRequestHandler'>;
+
+const SkillsListRequestSchema = z.object({
+  method: z.literal('skills/list'),
+  params: z.object({ cursor: z.string().optional() }).passthrough().optional()
+});
+const SkillsGetRequestSchema = z.object({
+  method: z.literal('skills/get'),
+  params: z.object({ uri: z.string() }).passthrough()
+});
+
+/**
+ * Advertises the Skills extension and serves `skills/list` and `skills/get` for the skills whose
+ * resources are registered. Files are still read through `resources/read`. Request `_meta` is
+ * accepted when present but not required, so clients on the current protocol can discover skills.
+ */
+export function registerSkillDiscovery(
+  server: MinimalRequestServer,
+  skills: LoadedSkill[],
+  logger: Pick<Console, 'error'> = console
+): SkillDiscoveryEntry[] {
+  const entries: SkillDiscoveryEntry[] = [];
+  for (const skill of skills) {
+    const entry = toSkillDiscoveryEntry(skill);
+    if (entry) entries.push(entry);
+    else
+      logger.error(
+        `[mcplab-mcp] not advertising skill '${skill.name}' via ${SKILLS_EXTENSION_ID}: frontmatter name/description or size limits do not meet the extension requirements`
+      );
+  }
+  server.registerCapabilities({ extensions: { [SKILLS_EXTENSION_ID]: {} } });
+  server.setRequestHandler(SkillsListRequestSchema, async (request) => {
+    // All skills fit on one page; no cursor is ever issued.
+    if (request.params?.cursor !== undefined)
+      throw new McpError(ErrorCode.InvalidParams, 'Unknown skills/list cursor.');
+    return { resultType: 'complete', skills: entries, ...SKILL_CACHE };
+  });
+  server.setRequestHandler(SkillsGetRequestSchema, async (request) => {
+    const skill = entries.find((entry) => entry.uri === request.params.uri);
+    if (!skill) throw new McpError(ErrorCode.InvalidParams, `Unknown skill: ${request.params.uri}`);
+    return { resultType: 'complete', skill, ...SKILL_CACHE };
+  });
+  return entries;
 }

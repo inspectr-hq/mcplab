@@ -91,6 +91,15 @@ Default pre-registered client:
 - `mcplab_read_run_artifact`
 
 
+## Skills
+
+The server ships the `mcplab-assistant` skill (from the repository's `skills/` folder) in two compatible ways:
+
+- **Resources** (FastMCP layout): `skill://mcplab-assistant/SKILL.md`, every supporting file under `skill://mcplab-assistant/<path>`, and `skill://mcplab-assistant/_manifest` with each file's size and SHA-256. Any MCP client can list and read them with `resources/list` and `resources/read`.
+- **Native discovery** ([MCP Skills extension, beta](https://skills.extensions.modelcontextprotocol.io/specification/beta/skills)): the server advertises `io.modelcontextprotocol/skills` under `capabilities.extensions` and answers `skills/list` and `skills/get`. Each entry carries the `SKILL.md` URI, its frontmatter, and every file's `uri`, `size` and `sha256:` digest; files are still read with `resources/read`. Request `_meta` is accepted but not required, so clients on the current protocol can discover skills too.
+
+The `mcplab_list_skills` and `mcplab_get_skill` tools remain available for clients that only use tools.
+
 ## Runtime server selection
 
 Both `mcplab_run_eval` (immediate execution) and `mcplab_queue_run` (app queue) accept `servers` to use MCP servers together, or `server_sets` to compare sets in one evaluation result:

@@ -66,7 +66,7 @@ import {
 import { renderReport } from '@inspectr/mcplab-reporting';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { z } from 'zod';
-import { loadSkills, readSkillFile, registerSkills } from './skills.js';
+import { loadSkills, readSkillFile, registerSkillDiscovery, registerSkills } from './skills.js';
 import {
   buildAggregateRunsReport,
   buildCompareRunsReport,
@@ -937,7 +937,7 @@ export function createConfiguredServer(): McpServer {
     websiteUrl: 'https://mcplab.inspectr.dev',
     icons: [{ src: SERVER_ICON_URL, mimeType: 'image/svg+xml' }]
   });
-  registerSkills(server);
+  registerSkillDiscovery(server.server, registerSkills(server));
   registerTools(server);
   registerPrompts(server);
   patchToolSchemaDialect(server);
