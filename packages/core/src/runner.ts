@@ -378,6 +378,7 @@ export async function runAll(
               toolCalls: runResult.toolCalls,
               toolDurationsMs: runResult.toolDurationsMs,
               availableToolNames: runResult.availableToolNames,
+              resourceAccesses: runResult.resourceAccesses,
               startedAt: runResult.traceStartedAt,
               completedAt: runResult.traceEndedAt,
               requestId,

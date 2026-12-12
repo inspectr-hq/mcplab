@@ -8,6 +8,31 @@ function managerWith(client: Record<string, unknown>) {
 }
 
 describe('McpClientManager resources and prompts', () => {
+  it('uses a header-scoped client for resource requests that carry headers', async () => {
+    const shared = {
+      getServerCapabilities: () => ({ resources: {} }),
+      listResources: vi.fn(),
+      readResource: vi.fn()
+    };
+    const scoped = {
+      listResources: vi.fn().mockResolvedValue({ resources: [{ uri: 'docs://a', name: 'a' }] }),
+      readResource: vi.fn().mockResolvedValue({ contents: [{ uri: 'docs://a', text: 'A' }] })
+    };
+    const manager = managerWith(shared);
+    const getScoped = vi.fn().mockResolvedValue(scoped);
+    (manager as any).getOrCreateScopedClient = getScoped;
+    const headers = { 'x-request-id': 'req-1' };
+    await expect(manager.listResources('docs', undefined, headers)).resolves.toEqual([
+      { uri: 'docs://a', name: 'a' }
+    ]);
+    await expect(manager.readResource('docs', 'docs://a', undefined, headers)).resolves.toEqual([
+      { uri: 'docs://a', text: 'A' }
+    ]);
+    expect(getScoped).toHaveBeenCalledWith('docs', headers, undefined);
+    expect(shared.listResources).not.toHaveBeenCalled();
+    expect(shared.readResource).not.toHaveBeenCalled();
+  });
+
   it('reports the optional features a server advertises', () => {
     const manager = managerWith({ getServerCapabilities: () => ({ resources: {}, tools: {} }) });
     expect(manager.getServerFeatures('docs')).toEqual({

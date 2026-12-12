@@ -1,6 +1,7 @@
 import type {
   EvalRules,
   ExecutionSource,
+  ResourceAccess,
   RunOutcome,
   Scenario,
   ScenarioRunResult,
@@ -19,6 +20,8 @@ export interface ScenarioObservation {
   toolCalls?: ToolCall[];
   toolDurationsMs?: number[];
   availableToolNames?: string[];
+  /** Resource lists and reads; undefined when the execution source cannot observe them. */
+  resourceAccesses?: ResourceAccess[];
   startedAt: string;
   completedAt: string;
   requestId?: string;

@@ -14,6 +14,7 @@ import type {
   LlmResponse,
   ScenarioAttachment,
   ToolCall,
+  ResourceAccess,
   ToolDef,
   TraceMessage,
   TraceMessageContentBlock,
@@ -21,6 +22,15 @@ import type {
 } from './types.js';
 import { isLlmAgent } from './types.js';
 import type { McpClientManager } from './mcp.js';
+import {
+  createScenarioResourceActions,
+  executeScenarioResourceAction,
+  isScenarioResourceAction,
+  observeServerResourceTool,
+  scenarioDeclaresResourceChecks,
+  scenarioResourceActionServers,
+  SCENARIO_RESOURCE_ACTION_SERVER
+} from './scenario-resource-actions.js';
 import { isAbortError, throwIfAborted } from './abort.js';
 import type { ScenarioTraceSpan } from './langsmith-tracing.js';
 
@@ -30,6 +40,8 @@ export interface AgentRunResult {
   availableToolNames: string[];
   toolCalls: ToolCall[];
   toolDurationsMs: number[];
+  /** Resource lists and reads, through MCPLab resource actions or server resource tools. */
+  resourceAccesses: ResourceAccess[];
   traceMessages: TraceMessage[];
   traceStartedAt: string;
   traceEndedAt: string;
@@ -228,6 +240,7 @@ export async function runAgentScenario(params: {
       ? ((await params.resolveServerRequestHeaders(scenario.servers)) ?? {})
       : {};
   const toolsByName = new Map<string, { server: string; tool: ToolDef }>();
+  const serverTools = new Map<string, ToolDef[]>();
   for (const serverName of scenario.servers) {
     const listToolsHeaders = {
       ...(params.requestId ? { 'x-request-id': params.requestId } : {}),
@@ -238,6 +251,7 @@ export async function runAgentScenario(params: {
       params.signal,
       Object.keys(listToolsHeaders).length > 0 ? listToolsHeaders : undefined
     );
+    serverTools.set(serverName, tools);
     for (const tool of tools) {
       if (toolsByName.has(tool.name)) {
         throw new Error(`Duplicate tool name across servers: ${tool.name}`);
@@ -245,7 +259,19 @@ export async function runAgentScenario(params: {
       toolsByName.set(tool.name, { server: serverName, tool });
     }
   }
-  const tools = Array.from(toolsByName.values()).map((entry) => entry.tool);
+  const mcpTools = Array.from(toolsByName.values()).map((entry) => entry.tool);
+  const resourceServers = scenarioDeclaresResourceChecks(scenario.eval)
+    ? scenario.servers.filter((serverName) => mcp.getServerFeatures(serverName).resources)
+    : [];
+  const resourceActions = createScenarioResourceActions(resourceServers);
+  for (const action of resourceActions) {
+    if (toolsByName.has(action.name)) {
+      throw new Error(`Duplicate tool name across servers: ${action.name}`);
+    }
+  }
+  const tools = [...mcpTools, ...resourceActions];
+  const isResourceAction = (name: string) =>
+    resourceActions.length > 0 && isScenarioResourceAction(name);
 
   const adapter = createAdapter(agent);
   const messages: LlmMessage[] = [];
@@ -272,6 +298,7 @@ export async function runAgentScenario(params: {
   const toolSequence: string[] = [];
   const toolCalls: ToolCall[] = [];
   const toolDurationsMs: number[] = [];
+  const resourceAccesses: ResourceAccess[] = [];
   let finalText = '';
   const maxTurns = params.maxTurns ?? 30;
   const emitProgress = async (event: AgentRunProgressEvent): Promise<void> => {
@@ -340,7 +367,9 @@ export async function runAgentScenario(params: {
       const assistantBlocks: TraceMessageContentBlock[] = [];
       if (responseText) assistantBlocks.push({ type: 'text', text: responseText });
       const resolvedToolCalls = response.tool_calls.map((toolCall, index) => {
-        const resolved = toolsByName.get(toolCall.name);
+        const resolved = isResourceAction(toolCall.name)
+          ? { server: SCENARIO_RESOURCE_ACTION_SERVER }
+          : toolsByName.get(toolCall.name);
         if (!resolved) {
           throw new Error(`Tool not found: ${toolCall.name}`);
         }
@@ -370,7 +399,13 @@ export async function runAgentScenario(params: {
       let perTurnHeaderResolveError: unknown;
       if (typeof params.resolveServerRequestHeaders === 'function') {
         const turnServers = Array.from(
-          new Set(resolvedToolCalls.map((entry) => entry.resolved.server))
+          new Set(
+            resolvedToolCalls.flatMap(({ toolCall, resolved }) =>
+              isResourceAction(toolCall.name)
+                ? scenarioResourceActionServers(toolCall.arguments, resourceServers)
+                : [resolved.server]
+            )
+          )
         );
         try {
           throwIfAborted(params.signal);
@@ -383,9 +418,19 @@ export async function runAgentScenario(params: {
           perTurnHeaderResolveError = err;
         }
       }
+      const requestHeadersFor = (server: string) => {
+        const headers = {
+          ...(params.requestId ? { 'x-request-id': params.requestId } : {}),
+          ...(perTurnServerHeaders[server] ?? {})
+        };
+        return Object.keys(headers).length > 0 ? headers : undefined;
+      };
       for (const { toolCall, resolved, toolUseId } of resolvedToolCalls) {
+        const resourceAction = isResourceAction(toolCall.name);
         const observedCall: ToolCall = { ...toolCall, server: resolved.server };
-        toolCalls.push(observedCall);
+        // MCPLab resource actions stay out of the observed tool calls, so tool checks and
+        // sequence metrics only see what the MCP servers provide.
+        if (!resourceAction) toolCalls.push(observedCall);
         const toolSpan = params.trace?.startTool({
           server: resolved.server,
           tool: toolCall.name,
@@ -413,20 +458,33 @@ export async function runAgentScenario(params: {
               (perTurnHeaderResolveError as any)?.message ?? perTurnHeaderResolveError
             )}`
           };
+        } else if (resourceAction) {
+          const outcome = await executeScenarioResourceAction(toolCall.name, toolCall.arguments, {
+            mcp,
+            servers: resourceServers,
+            requestHeadersFor,
+            signal: params.signal
+          });
+          ok = outcome.ok;
+          result = outcome.result;
+          resourceAccesses.push(...outcome.accesses);
         } else {
           try {
-            const requestHeaders = {
-              ...(params.requestId ? { 'x-request-id': params.requestId } : {}),
-              ...(perTurnServerHeaders[resolved.server] ?? {})
-            };
             result = await mcp.callTool(resolved.server, toolCall.name, toolCall.arguments, {
-              requestHeaders: Object.keys(requestHeaders).length > 0 ? requestHeaders : undefined
+              requestHeaders: requestHeadersFor(resolved.server)
             });
             observedCall.result = result;
           } catch (err: any) {
             ok = false;
             result = { error: String(err?.message ?? err) };
           }
+          const access = observeServerResourceTool(
+            resolved.server,
+            serverTools.get(resolved.server) ?? [],
+            toolCall,
+            ok ? { ok: true, result } : { ok: false, error: String(result.error) }
+          );
+          if (access) resourceAccesses.push(access);
         }
 
         const tsEnd = new Date();
@@ -466,8 +524,10 @@ export async function runAgentScenario(params: {
           ...(ok ? {} : { error: String(result?.error ?? 'MCP tool call failed') })
         });
 
-        toolSequence.push(toolCall.name);
-        toolDurationsMs.push(durationMs);
+        if (!resourceAction) {
+          toolSequence.push(toolCall.name);
+          toolDurationsMs.push(durationMs);
+        }
 
         messages.push({
           role: 'tool',
@@ -510,9 +570,10 @@ export async function runAgentScenario(params: {
   return {
     finalText,
     toolSequence,
-    availableToolNames: tools.map((tool) => tool.name),
+    availableToolNames: mcpTools.map((tool) => tool.name),
     toolCalls,
     toolDurationsMs,
+    resourceAccesses,
     traceMessages,
     traceStartedAt,
     traceEndedAt: new Date().toISOString(),

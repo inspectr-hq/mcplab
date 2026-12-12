@@ -80,6 +80,11 @@ export {
   parseMcpResourceToolCatalog,
   parseMcpResourceToolRead
 } from './mcp-resource-tools.js';
+export {
+  scenarioDeclaresResourceChecks,
+  SCENARIO_LIST_RESOURCES_ACTION,
+  SCENARIO_READ_RESOURCE_ACTION
+} from './scenario-resource-actions.js';
 export type {
   McpCatalogDefinition,
   McpCatalogList,
