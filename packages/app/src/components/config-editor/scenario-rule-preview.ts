@@ -22,7 +22,7 @@ export function renderEvalRulePreview(rule: EvalRule): string {
   if (rule.path) {
     return `${rule.type}: ${renderEvalRuleValue(rule)}`;
   }
-  return `${rule.type}: ${rule.value ?? ''}`;
+  return `${rule.type}: ${rule.value ?? ''}${rule.server ? ` (${rule.server})` : ''}`;
 }
 
 function renderEvalRuleValue(rule: EvalRule): string {

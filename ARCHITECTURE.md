@@ -463,6 +463,10 @@ evaluateScenario(finalText, toolSequence, evalRules)
   │       required_tools   → did these tool names appear in toolSequence?
   │       forbidden_tools  → did any of these appear? (must not)
   │
+  │  (Resource and skill constraints are scored separately in resource-checks.ts from the
+  │   run's resource reads: required_* need a successful read of the exact URI,
+  │   forbidden_* fail on any read request; discovery never counts.)
+  │
   ├─ 2. Tool sequence
   │       ordered tool list  → do the listed tools appear in the same order?
   │       (subsequence match; other tools may appear in between)

@@ -334,6 +334,14 @@ scenarios:
         required_tools: ["search", "analyze"]
         forbidden_tools: ["delete"]
 
+      # Validate resource and skill reads
+      resource_constraints:
+        required_resources: ["skill://issue-triage/routing.md"]
+      skill_constraints:
+        required_skills:
+          - uri: "skill://issue-triage/SKILL.md"
+            server: "issue-tracker"
+
       # Validate tool order
       tool_sequence: ["search", "analyze"]
 
@@ -367,6 +375,16 @@ run_defaults:
 - **`tool_constraints`** - Which tools must/must not be used
   - `required_tools`: Tools that must be called
   - `forbidden_tools`: Tools that must not be called
+
+- **`resource_constraints`** - Which MCP resources must/must not be read
+  - `required_resources`: Resources the agent must read successfully (listing does not count)
+  - `forbidden_resources`: Resources the agent must not request to read
+  - Entries are an exact URI string, or `{ uri, server }` to require a specific server. An unqualified URI matches any server selected for the scenario.
+
+- **`skill_constraints`** - Which skills' instructions must/must not be read
+  - `required_skills`: `SKILL.md` URIs (for example `skill://issue-triage/SKILL.md`) the agent must read with nonempty text
+  - `forbidden_skills`: `SKILL.md` URIs the agent must not request to read
+  - Entries accept the same `{ uri, server }` form. MCPLab offers the agent read-only resource actions only in scenarios that declare one of these checks. When an execution source cannot observe resource reads (for example browser runs), the checks are not evaluated and the run is incomplete unless another check fails.
 
 - **`tool_sequence`** - Ordered tool list that must appear in the run in the same order
   - Example: `["search", "analyze"]` passes when the run contains `search` before `analyze`, even if other tools happen in between

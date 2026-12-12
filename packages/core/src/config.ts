@@ -7,6 +7,7 @@ import {
   findUndeclaredDefaultAgents
 } from './run-agent-selection.js';
 import { validateEvalToolRules } from './tool-rule-expressions.js';
+import { validateEvalResourceRules } from './resource-checks.js';
 import {
   ATTACHMENT_MEDIA_TYPE_BY_EXTENSION,
   attachmentExtensionFromPath,
@@ -296,6 +297,7 @@ function resolveReferences(
 
   for (const scenario of resolvedScenarios) {
     validateEvalToolRules(scenario.eval, `Scenario "${scenario.id}"`);
+    validateEvalResourceRules(scenario.eval, `Scenario "${scenario.id}"`);
   }
   resolveAttachmentPaths(resolvedScenarios, bundleRoot);
 
@@ -555,7 +557,10 @@ export function normalizeSourceConfig(
       continue;
     }
     const rawScenario = scenario as SourceScenario & { agent?: unknown };
-    if (options?.forWrite) validateEvalToolRules(rawScenario.eval, `Scenario "${rawScenario.id}"`);
+    if (options?.forWrite) {
+      validateEvalToolRules(rawScenario.eval, `Scenario "${rawScenario.id}"`);
+      validateEvalResourceRules(rawScenario.eval, `Scenario "${rawScenario.id}"`);
+    }
     const legacyServers = Array.isArray(rawScenario.servers) ? rawScenario.servers : [];
     const rawMcpServers = (rawScenario as { mcp_servers?: unknown }).mcp_servers;
     if (legacyServers.length > 0 && Array.isArray(rawMcpServers) && rawMcpServers.length > 0) {

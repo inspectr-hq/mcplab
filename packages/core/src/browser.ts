@@ -64,6 +64,17 @@ export {
 } from './eval.js';
 
 export { calculatePassRate } from './result-metrics.js';
+export {
+  buildResourceCheckResults,
+  formatResourceCheckLabel,
+  isResourceCheckType,
+  normalizeResourceRef,
+  resourceConstraintsFromRuleEntries,
+  resourceRuleEntriesFromEval,
+  validateEvalResourceRules,
+  type ResourceCheckType,
+  type ResourceRuleEntry
+} from './resource-checks.js';
 export * from './tool-rule-expressions.js';
 
 export * from './server-variants.js';

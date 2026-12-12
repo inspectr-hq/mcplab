@@ -1,5 +1,6 @@
 import type { EvalRules, SourceScenario } from './types.js';
 import { validateEvalToolRules } from './tool-rule-expressions.js';
+import { validateEvalResourceRules } from './resource-checks.js';
 
 export type ScenarioBuildInput = {
   id?: string;
@@ -31,6 +32,7 @@ export function buildScenarioEntry(input: ScenarioBuildInput): SourceScenario {
     patterns
   });
   validateEvalToolRules(evalRules);
+  validateEvalResourceRules(evalRules);
   return {
     id,
     ...(input.name?.trim() ? { name: input.name.trim() } : {}),

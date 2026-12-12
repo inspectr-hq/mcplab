@@ -158,3 +158,102 @@ export function evaluateResourceChecks(
   });
   return { failures, check_results };
 }
+
+const RESOURCE_RULE_LISTS = [
+  ['resource_constraints', 'required_resources'],
+  ['resource_constraints', 'forbidden_resources'],
+  ['skill_constraints', 'required_skills'],
+  ['skill_constraints', 'forbidden_skills']
+] as const;
+
+/**
+ * Entries are an exact URI string or `{ uri, server }`. Skill entries must name the skill's
+ * `SKILL.md` instruction file, including any namespace.
+ */
+export function validateEvalResourceRules(
+  rules: EvalRules | undefined,
+  context = 'Eval rules'
+): void {
+  if (!rules || typeof rules !== 'object') return;
+  const raw = rules as unknown as Record<string, unknown>;
+  for (const group of ['resource_constraints', 'skill_constraints'] as const) {
+    const value = raw[group];
+    if (value === undefined) continue;
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+      throw new Error(`${context}: ${group} must be an object.`);
+    const allowed = RESOURCE_RULE_LISTS.filter(([owner]) => owner === group).map(
+      ([, list]) => list
+    );
+    const unknown = Object.keys(value).filter(
+      (key) => !(allowed as readonly string[]).includes(key)
+    );
+    if (unknown.length)
+      throw new Error(`${context}: ${group} has unknown field(s): ${unknown.join(', ')}.`);
+  }
+  for (const [group, list] of RESOURCE_RULE_LISTS) {
+    const entries = (raw[group] as Record<string, unknown> | undefined)?.[list];
+    if (entries === undefined) continue;
+    const path = `${group}.${list}`;
+    if (!Array.isArray(entries)) throw new Error(`${context}: ${path} must be an array.`);
+    entries.forEach((entry: unknown, index) => {
+      const at = `${context}: ${path}[${index}]`;
+      const objectEntry =
+        entry && typeof entry === 'object' && !Array.isArray(entry)
+          ? (entry as Record<string, unknown>)
+          : undefined;
+      if (objectEntry) {
+        const extra = Object.keys(objectEntry).filter((key) => key !== 'uri' && key !== 'server');
+        if (extra.length) throw new Error(`${at} has unknown field(s): ${extra.join(', ')}.`);
+        if (
+          objectEntry.server !== undefined &&
+          (typeof objectEntry.server !== 'string' || !objectEntry.server.trim())
+        )
+          throw new Error(`${at}.server must be a non-empty server name.`);
+      }
+      const uri = objectEntry ? objectEntry.uri : entry;
+      if (typeof uri !== 'string' || !uri.trim() || /\s/.test(uri))
+        throw new Error(`${at} must be a URI string or { uri, server } with a non-empty URI.`);
+      if (group === 'skill_constraints' && !uri.endsWith('/SKILL.md'))
+        throw new Error(`${at} must be a skill's SKILL.md URI (e.g. skill://name/SKILL.md).`);
+    });
+  }
+}
+
+/** A resource or skill rule in the flat form the app and Preview use: `value` holds the URI. */
+export interface ResourceRuleEntry {
+  type: ResourceCheckType;
+  value: string;
+  server?: string;
+}
+
+const RULE_LIST: Record<ResourceCheckType, (typeof RESOURCE_RULE_LISTS)[number]> = {
+  required_resource: RESOURCE_RULE_LISTS[0],
+  forbidden_resource: RESOURCE_RULE_LISTS[1],
+  required_skill: RESOURCE_RULE_LISTS[2],
+  forbidden_skill: RESOURCE_RULE_LISTS[3]
+};
+
+/** Flat rules for an editor, in check order. */
+export function resourceRuleEntriesFromEval(rules: EvalRules | undefined): ResourceRuleEntry[] {
+  return resourceRules(rules).map(({ type, uri, server }) => ({
+    type,
+    value: uri,
+    ...(server ? { server } : {})
+  }));
+}
+
+/** Builds `resource_constraints` / `skill_constraints` from flat rules; other rule types are ignored. */
+export function resourceConstraintsFromRuleEntries(
+  entries: ReadonlyArray<{ type: string; value?: unknown; server?: unknown }>
+): Pick<EvalRules, 'resource_constraints' | 'skill_constraints'> {
+  const result: Record<string, Record<string, ResourceRef[]>> = {};
+  for (const entry of entries) {
+    if (!isResourceCheckType(entry.type)) continue;
+    const uri = typeof entry.value === 'string' ? entry.value.trim() : '';
+    if (!uri) continue;
+    const server = typeof entry.server === 'string' ? entry.server.trim() : '';
+    const [group, list] = RULE_LIST[entry.type];
+    ((result[group] ??= {})[list] ??= []).push(server ? { uri, server } : uri);
+  }
+  return result as Pick<EvalRules, 'resource_constraints' | 'skill_constraints'>;
+}

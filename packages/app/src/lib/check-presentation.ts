@@ -1,6 +1,8 @@
 import { matchStructuredCheckResult } from '@/lib/check-result-matching';
 import type { CheckResult, EvalRule } from '@/types/eval';
 import {
+  formatResourceCheckLabel,
+  isResourceCheckType,
   formatToolAssertionFailureReason,
   formatToolAssertionLabel,
   formatToolExpression,
@@ -154,6 +156,11 @@ export function formatEvalRuleLabel(rule: EvalRule): string {
   if (rule.type === 'required_tool')
     return `Required tool · ${formatToolExpression(String(rule.value ?? ''))}`;
   if (rule.type === 'forbidden_tool') return `Forbidden tool · ${rule.value}`;
+  if (isResourceCheckType(rule.type))
+    return formatResourceCheckLabel(rule.type, {
+      uri: String(rule.value ?? ''),
+      server: rule.server
+    });
   if (rule.type === 'tool_sequence') return formatToolSequenceLabel(rule.sequence ?? []);
   const toolAssertion = toToolAssertion(rule);
   if (toolAssertion) return formatToolAssertionLabel(toolAssertion.assertion, toolAssertion.target);

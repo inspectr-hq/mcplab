@@ -7,6 +7,40 @@
   "additionalProperties": false,
   "required": ["scenarios"],
   "$defs": {
+    "resourceRefs": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          { "type": "string", "minLength": 1, "pattern": "^\\S+$" },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["uri"],
+            "properties": {
+              "uri": { "type": "string", "minLength": 1, "pattern": "^\\S+$" },
+              "server": { "type": "string", "minLength": 1 }
+            }
+          }
+        ]
+      }
+    },
+    "skillRefs": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          { "type": "string", "pattern": "^\\S+/SKILL\\.md$" },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["uri"],
+            "properties": {
+              "uri": { "type": "string", "pattern": "^\\S+/SKILL\\.md$" },
+              "server": { "type": "string", "minLength": 1 }
+            }
+          }
+        ]
+      }
+    },
     "toolAssertions": {
       "type": "array",
       "items": {
@@ -535,6 +569,22 @@
                         "label": { "type": "string", "minLength": 1 },
                         "prompt": { "type": "string", "minLength": 1 }
                       }
+                    }
+                  },
+                  "resource_constraints": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "required_resources": { "$ref": "#/$defs/resourceRefs" },
+                      "forbidden_resources": { "$ref": "#/$defs/resourceRefs" }
+                    }
+                  },
+                  "skill_constraints": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "required_skills": { "$ref": "#/$defs/skillRefs" },
+                      "forbidden_skills": { "$ref": "#/$defs/skillRefs" }
                     }
                   },
                   "agent_context": {

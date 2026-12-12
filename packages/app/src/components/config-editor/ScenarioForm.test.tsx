@@ -126,6 +126,69 @@ describe('ScenarioForm checks editor', () => {
     expect(updated[0]?.evalRules).toEqual([{ type: 'response_equals', value: 'success' }]);
   });
 
+  it('adds a required skill check pinned to a selected server', async () => {
+    const onChange = vi.fn();
+    render(
+      <ScenarioForm
+        scenarios={[{ ...baseScenario(), serverIds: ['tracker'] }]}
+        agents={[] as AgentConfig[]}
+        servers={
+          [
+            {
+              id: 'tracker',
+              name: 'Tracker',
+              transport: 'streamable-http',
+              url: 'https://example.com/mcp'
+            }
+          ] as ServerConfig[]
+        }
+        onChange={onChange}
+      />
+    );
+
+    fireEvent.click(screen.getAllByRole('combobox')[1]);
+    fireEvent.click(screen.getByText('Required Skill'));
+    const uri = screen.getByRole('textbox', { name: 'Resource URI' });
+    const add = () => screen.getAllByRole('button', { name: 'Add' })[0];
+    fireEvent.change(uri, { target: { value: 'skill://issue-triage/routing.md' } });
+    expect(add()).toBeDisabled();
+    fireEvent.change(uri, { target: { value: 'skill://issue-triage/SKILL.md' } });
+    fireEvent.click(screen.getByRole('combobox', { name: 'Server serving the resource' }));
+    fireEvent.click(screen.getByRole('option', { name: 'tracker' }));
+    fireEvent.click(add());
+
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    const updated = onChange.mock.calls.at(-1)?.[0] as Scenario[];
+    expect(updated[0]?.evalRules).toEqual([
+      { type: 'required_skill', value: 'skill://issue-triage/SKILL.md', server: 'tracker' }
+    ]);
+  });
+
+  it('adds a forbidden resource check for any selected server', async () => {
+    const onChange = vi.fn();
+    render(
+      <ScenarioForm
+        scenarios={[baseScenario()]}
+        agents={[] as AgentConfig[]}
+        servers={[] as ServerConfig[]}
+        onChange={onChange}
+      />
+    );
+
+    fireEvent.click(screen.getAllByRole('combobox')[1]);
+    fireEvent.click(screen.getByText('Forbidden Resource'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Resource URI' }), {
+      target: { value: 'docs://internal' }
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add' })[0]);
+
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    const updated = onChange.mock.calls.at(-1)?.[0] as Scenario[];
+    expect(updated[0]?.evalRules).toEqual([
+      { type: 'forbidden_resource', value: 'docs://internal' }
+    ]);
+  });
+
   it('lists tool input JSONPath checks in the rule type dropdown', () => {
     render(
       <ScenarioForm

@@ -388,6 +388,78 @@ describe('run request validation', () => {
     ]);
   });
 
+  it.each([
+    {
+      evalRules: [
+        { type: 'required_skill', value: 'skill://issue-triage/SKILL.md', server: 'server-1' },
+        { type: 'forbidden_resource', value: 'docs://internal' }
+      ],
+      status: 200
+    },
+    {
+      evalRules: [{ type: 'required_skill', value: 'skill://issue-triage/routing.md' }],
+      status: 400
+    }
+  ])(
+    'passes resource and skill rules through preview config (%#)',
+    async ({ evalRules, status }) => {
+      const responses: Array<{ status: number; payload: unknown }> = [];
+      vi.mocked(runAll).mockClear();
+      await handleRunsRoutes({
+        req: { url: '/api/runs/preview', headers: {}, on: () => undefined } as any,
+        res: {} as any,
+        pathname: '/api/runs/preview',
+        method: 'POST',
+        settings: {
+          evalsDir: '/tmp',
+          runsDir: '/tmp',
+          librariesDir: '/tmp',
+          workspaceRoot: '/tmp',
+          toolAnalysisResultsDir: '/tmp'
+        } as any,
+        runQueueService: createRunQueueServiceForTest({ runQueueState: createRunQueueState() }),
+        oauthSessionManager: {} as any,
+        deps: makeRunsRouteDeps({
+          parseBody: async () => ({
+            selectedAgentName: 'assistant-1',
+            scenario: {
+              id: 'scn-1',
+              prompt: 'test',
+              serverNames: ['server-1'],
+              evalRules,
+              extractRules: []
+            }
+          }),
+          readLibraries: () => ({
+            agents: { 'assistant-1': { provider: 'openai', model: 'gpt-4o-mini' } },
+            servers: { 'server-1': { transport: 'http', url: 'http://localhost:3000/mcp' } },
+            scenarios: {}
+          }),
+          asJson: (_res: unknown, responseStatus: number, payload: unknown) => {
+            responses.push({ status: responseStatus, payload });
+          },
+          getScenarioRunTraceRecords: () => [],
+          pickDefaultAssistantAgentName: () => 'assistant-1',
+          pkgVersion: 'test',
+          selectScenarioIds: (config: any) => config
+        }) as any
+      });
+
+      expect(responses[0]?.status).toBe(status);
+      if (status === 400) {
+        expect((responses[0]?.payload as any)?.error).toContain('SKILL.md URI');
+        expect(runAll).not.toHaveBeenCalled();
+        return;
+      }
+      expect(vi.mocked(runAll).mock.calls.at(-1)?.[0].scenarios[0]?.eval).toEqual({
+        resource_constraints: { forbidden_resources: ['docs://internal'] },
+        skill_constraints: {
+          required_skills: [{ uri: 'skill://issue-triage/SKILL.md', server: 'server-1' }]
+        }
+      });
+    }
+  );
+
   it('normalizes legacy tool_sequence value strings in preview config', async () => {
     const responses: Array<{ status: number; payload: unknown }> = [];
     const handled = await handleRunsRoutes({

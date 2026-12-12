@@ -1,4 +1,10 @@
-import { scenarioExecutionKey, serverComparisonMetadata } from './types';
+import {
+  resourceConstraintsFromRuleEntries,
+  resourceRuleEntriesFromEval,
+  scenarioExecutionKey,
+  serverComparisonMetadata
+} from './types';
+import type { ResourceConstraints, SkillConstraints } from './types';
 import type {
   AgentContext,
   AgentConfig,
@@ -271,6 +277,8 @@ function buildCoreEvalBlock(
       tool_output_assertions?: CoreToolInputAssertion[];
       agent_assertions?: Array<{ label: string; prompt: string }>;
       agent_context?: AgentContext;
+      resource_constraints?: ResourceConstraints;
+      skill_constraints?: SkillConstraints;
     }
   | undefined {
   const required_tools = evalRules
@@ -333,8 +341,10 @@ function buildCoreEvalBlock(
     ...(agentContext?.include_tool_inputs ? { include_tool_inputs: true } : {})
   };
   const hasAgentContext = Object.keys(agent_context).length > 0;
+  const resourceConstraints = resourceConstraintsFromRuleEntries(evalRules);
 
   if (
+    Object.keys(resourceConstraints).length === 0 &&
     !tool_constraints &&
     !tool_sequence?.length &&
     tool_input_assertions.length === 0 &&
@@ -347,6 +357,7 @@ function buildCoreEvalBlock(
 
   return {
     ...(tool_constraints ? { tool_constraints } : {}),
+    ...resourceConstraints,
     ...(tool_sequence && tool_sequence.length > 0 ? { tool_sequence } : {}),
     ...(tool_input_assertions.length > 0 ? { tool_input_assertions } : {}),
     ...(tool_output_assertions.length > 0 ? { tool_output_assertions } : {}),
@@ -536,6 +547,7 @@ export function fromCoreConfigYaml(record: WorkspaceConfigRecord): EvalConfig {
     for (const tool of scenario.eval?.tool_constraints?.forbidden_tools ?? []) {
       evalRules.push({ type: 'forbidden_tool', value: tool });
     }
+    evalRules.push(...resourceRuleEntriesFromEval(scenario.eval));
     if (scenario.eval?.tool_sequence?.length) {
       evalRules.push({ type: 'tool_sequence', sequence: [...scenario.eval.tool_sequence] });
     }

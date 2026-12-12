@@ -399,3 +399,36 @@ describe('formatEvaluatorDetails', () => {
     ).toBe('Evaluation Judge · OpenAI · gpt-4o-mini');
   });
 });
+
+describe('resource and skill checks', () => {
+  const skill = 'skill://issue-triage/SKILL.md';
+  const onTracker: EvalRule = { type: 'required_skill', value: skill, server: 'tracker' };
+  const onDocs: EvalRule = { type: 'required_skill', value: skill, server: 'docs' };
+
+  it('uses the core labels, including the server qualifier', () => {
+    expect(formatEvalRuleLabel(onTracker)).toBe(`Required skill · ${skill} (tracker)`);
+    expect(formatEvalRuleLabel({ type: 'forbidden_resource', value: 'docs://internal' })).toBe(
+      'Forbidden resource · docs://internal'
+    );
+  });
+
+  it('matches each rule to its own server-qualified result', () => {
+    const items = buildCheckItems({
+      evalRules: [onTracker, onDocs],
+      failureReasons: [],
+      checkResults: [
+        { type: 'required_skill', label: `Required skill · ${skill} (tracker)`, status: 'passed' },
+        {
+          type: 'required_skill',
+          label: `Required skill · ${skill} (docs)`,
+          status: 'failed',
+          reason: `Required skill not read: ${skill}`
+        }
+      ]
+    });
+    expect(items.map((item) => [item.status, item.failureReason])).toEqual([
+      ['passed', undefined],
+      ['failed', `Required skill not read: ${skill}`]
+    ]);
+  });
+});

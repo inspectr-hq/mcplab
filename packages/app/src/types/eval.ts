@@ -98,6 +98,10 @@ export interface EvalRule {
   type:
     | 'required_tool'
     | 'forbidden_tool'
+    | 'required_resource'
+    | 'forbidden_resource'
+    | 'required_skill'
+    | 'forbidden_skill'
     | 'tool_sequence'
     | 'tool_input_contains'
     | 'tool_input_regex'
@@ -120,6 +124,8 @@ export interface EvalRule {
   path?: string;
   equals?: string | number | boolean;
   tool?: string;
+  /** Resource and skill rules: optional server that must serve the URI in `value`. */
+  server?: string;
   label?: string;
   prompt?: string;
 }

@@ -86,10 +86,15 @@ export {
   SCENARIO_READ_RESOURCE_ACTION
 } from './scenario-resource-actions.js';
 export {
+  buildResourceCheckResults,
   formatResourceCheckLabel,
   isResourceCheckType,
   normalizeResourceRef,
-  type ResourceCheckType
+  resourceConstraintsFromRuleEntries,
+  resourceRuleEntriesFromEval,
+  validateEvalResourceRules,
+  type ResourceCheckType,
+  type ResourceRuleEntry
 } from './resource-checks.js';
 export type {
   McpCatalogDefinition,

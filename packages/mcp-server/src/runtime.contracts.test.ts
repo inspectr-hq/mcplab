@@ -256,6 +256,38 @@ describe('mcp tool contracts', () => {
     });
   });
 
+  it('accepts resource and skill constraints in scenario authoring tools', async () => {
+    const tools = setupTools();
+    const evalRules = {
+      resource_constraints: {
+        required_resources: ['skill://issue-triage/routing.md'],
+        forbidden_resources: [{ uri: 'docs://internal', server: 'issue-tracker' }]
+      },
+      skill_constraints: {
+        required_skills: [{ uri: 'skill://acme/issue-triage/SKILL.md', server: 'issue-tracker' }],
+        forbidden_skills: ['skill://billing/SKILL.md']
+      }
+    };
+    const schema = asSchema(tools.get('mcplab_generate_scenario_entry')!.config.inputSchema);
+    const input = { id: 'triage', servers: ['issue-tracker'], prompt: 'Triage.', eval: evalRules };
+    expect(schema.safeParse(input).success).toBe(true);
+    expect(
+      schema.safeParse({
+        ...input,
+        eval: { resource_constraints: { required_resources: [{ uri: 'x', tool: 'y' }] } }
+      }).success
+    ).toBe(false);
+
+    const generated = await tools.get('mcplab_generate_scenario_entry')!.cb(input);
+    expect(generated.structuredContent.scenario.eval).toEqual(evalRules);
+    const rejected = await tools.get('mcplab_generate_scenario_entry')!.cb({
+      ...input,
+      eval: { skill_constraints: { required_skills: ['skill://issue-triage/routing.md'] } }
+    });
+    expect(rejected.isError).toBe(true);
+    expect(JSON.stringify(rejected.content)).toContain('SKILL.md URI');
+  });
+
   it('describes evaluation assertion types and exposes them in scenario output', () => {
     const tools = setupTools();
     const generateTool = tools.get('mcplab_generate_scenario_entry')!.config as any;

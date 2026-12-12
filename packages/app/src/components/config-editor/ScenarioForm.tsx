@@ -52,6 +52,12 @@ import {
 import { ToolNameInput } from '@/components/config-editor/ToolNameInput';
 import { RunConversationPreview } from '@/components/results/RunConversationPreview';
 import { EvalRuleLabel } from '@/components/results/EvalRuleLabel';
+import {
+  RESOURCE_RULE_OPTIONS,
+  isAddableResourceUri,
+  isResourceRuleType,
+  resourceUriPlaceholder
+} from '@/lib/resource-rules';
 import { useDataSource } from '@/contexts/useDataSource';
 import {
   isSupportedAttachmentMediaType,
@@ -80,6 +86,9 @@ interface ScenarioFormProps {
   allowStructureEdits?: boolean;
 }
 
+/** Select items cannot use an empty value, so "any server" has its own sentinel. */
+const ANY_SERVER = '__any_server__';
+
 function RuleTypeSelect({
   value,
   onValueChange,
@@ -99,6 +108,11 @@ function RuleTypeSelect({
       <SelectContent>
         <SelectItem value="required_tool">Required Tool</SelectItem>
         <SelectItem value="forbidden_tool">Forbidden Tool</SelectItem>
+        {RESOURCE_RULE_OPTIONS.map((option) => (
+          <SelectItem key={option.type} value={option.type}>
+            {option.label}
+          </SelectItem>
+        ))}
         {!hideToolSequence && <SelectItem value="tool_sequence">Tool Sequence</SelectItem>}
         <SelectItem value="agent_check">Judge Agent</SelectItem>
         <SelectItem value="response_contains">Text contains</SelectItem>
@@ -275,6 +289,7 @@ function ScenarioCard({
   const [newRuleType, setNewRuleType] = useState<EvalRule['type']>('required_tool');
   const [newRuleValue, setNewRuleValue] = useState('');
   const [newRuleTool, setNewRuleTool] = useState('');
+  const [newRuleServer, setNewRuleServer] = useState('');
   const [newRulePath, setNewRulePath] = useState('');
   const [newRuleEquals, setNewRuleEquals] = useState('');
   const [newRuleLabel, setNewRuleLabel] = useState('');
@@ -457,6 +472,25 @@ function ScenarioCard({
       return;
     }
 
+    if (isResourceRuleType(newRuleType)) {
+      if (!isAddableResourceUri(newRuleType, newRuleValue)) return;
+      const server = newRuleServer.trim();
+      const nextRule: EvalRule = {
+        type: newRuleType,
+        value: newRuleValue.trim(),
+        ...(server ? { server } : {})
+      };
+      const nextRules = [...scenario.evalRules];
+      const editingIndex = findRuleIndex(valueRuleEditingRule);
+      if (editingIndex >= 0) nextRules[editingIndex] = nextRule;
+      else nextRules.push(nextRule);
+      onUpdate({ evalRules: nextRules });
+      setNewRuleValue('');
+      setNewRuleServer('');
+      setValueRuleEditingRule(null);
+      return;
+    }
+
     const requiredExpression =
       newRuleType === 'required_tool' ? getAddableToolExpression(newRuleValue) : null;
     if (newRuleType === 'required_tool' && !requiredExpression) return;
@@ -589,6 +623,10 @@ function ScenarioCard({
   const editableValueRuleTypes: EvalRule['type'][] = [
     'required_tool',
     'forbidden_tool',
+    'required_resource',
+    'forbidden_resource',
+    'required_skill',
+    'forbidden_skill',
     'response_contains',
     'response_not_contains',
     'response_starts_with',
@@ -643,6 +681,7 @@ function ScenarioCard({
       return getAddableToolSequence() !== null;
     }
     if (newRuleType === 'required_tool') return getAddableToolExpression(newRuleValue) !== null;
+    if (isResourceRuleType(newRuleType)) return isAddableResourceUri(newRuleType, newRuleValue);
     if (newRuleType === 'forbidden_tool') {
       return Boolean(newRuleValue.trim()) && !newRuleValue.includes('|');
     }
@@ -1383,6 +1422,7 @@ function ScenarioCard({
                                       setValueRuleEditingRule(rule);
                                       setNewRuleValue(String(rule.value ?? ''));
                                       setNewRuleTool(rule.tool ?? '');
+                                      setNewRuleServer(rule.server ?? '');
                                       setNewRulePath(rule.path ?? '');
                                       setNewRuleEquals(
                                         rule.equals !== undefined ? String(rule.equals) : ''
@@ -1544,6 +1584,45 @@ function ScenarioCard({
                                   Add step
                                 </Button>
                               </div>
+                            ) : isResourceRuleType(newRuleType) ? (
+                              <>
+                                <Input
+                                  value={newRuleValue}
+                                  onChange={(e) => setNewRuleValue(e.target.value)}
+                                  placeholder={resourceUriPlaceholder(newRuleType)}
+                                  aria-label="Resource URI"
+                                  className="h-8 min-w-0 flex-1 text-xs font-mono"
+                                  onKeyDown={(e) =>
+                                    e.key === 'Enter' && (e.preventDefault(), addRule())
+                                  }
+                                />
+                                <Select
+                                  value={newRuleServer || ANY_SERVER}
+                                  onValueChange={(next) =>
+                                    setNewRuleServer(next === ANY_SERVER ? '' : next)
+                                  }
+                                >
+                                  <SelectTrigger
+                                    className="h-8 w-44 text-xs"
+                                    aria-label="Server serving the resource"
+                                  >
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value={ANY_SERVER}>Any selected server</SelectItem>
+                                    {[
+                                      ...new Set([
+                                        ...selectedServerIds,
+                                        ...(newRuleServer ? [newRuleServer] : [])
+                                      ])
+                                    ].map((serverId) => (
+                                      <SelectItem key={serverId} value={serverId}>
+                                        {serverId}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              </>
                             ) : newRuleType === 'forbidden_tool' ? (
                               <ToolNameInput
                                 value={newRuleValue}
