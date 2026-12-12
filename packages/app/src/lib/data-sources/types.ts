@@ -16,6 +16,8 @@ export type {
 export {
   formatResourceCheckLabel,
   isResourceCheckType,
+  isSkillCheckType,
+  resourceRuleUriIssue,
   resourceConstraintsFromRuleEntries,
   resourceRuleEntriesFromEval,
   type ResourceCheckType

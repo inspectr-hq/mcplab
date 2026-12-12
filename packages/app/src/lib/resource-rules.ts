@@ -1,6 +1,8 @@
 import {
   discoverMcpCatalogSkills,
   isResourceCheckType,
+  isSkillCheckType,
+  resourceRuleUriIssue,
   type McpServerCatalog,
   type ResourceCheckType
 } from '@/lib/data-sources/types';
@@ -15,17 +17,13 @@ export const RESOURCE_RULE_OPTIONS: ReadonlyArray<{ type: ResourceCheckType; lab
 export const isResourceRuleType = (type: string): type is ResourceCheckType =>
   isResourceCheckType(type);
 
-/** Mirrors core validation: one URI without spaces; skills name their `SKILL.md` file. */
+/** Uses core's rule validation, after trimming what the user typed. */
 export function isAddableResourceUri(type: ResourceCheckType, value: string): boolean {
-  const uri = value.trim();
-  if (!uri || /\s/.test(uri)) return false;
-  return type === 'required_skill' || type === 'forbidden_skill' ? uri.endsWith('/SKILL.md') : true;
+  return !resourceRuleUriIssue(value.trim(), isSkillCheckType(type) ? 'skill' : 'resource');
 }
 
 export function resourceUriPlaceholder(type: ResourceCheckType): string {
-  return type === 'required_skill' || type === 'forbidden_skill'
-    ? 'skill://name/SKILL.md'
-    : 'Resource URI (e.g. docs://guide.md)';
+  return isSkillCheckType(type) ? 'skill://name/SKILL.md' : 'Resource URI (e.g. docs://guide.md)';
 }
 
 export interface ResourceSuggestions {
@@ -53,6 +51,4 @@ export function collectResourceSuggestions(
   return { resources: sorted(resources), skills: sorted(skills) };
 }
 
-export function isSkillRuleType(type: ResourceCheckType): boolean {
-  return type === 'required_skill' || type === 'forbidden_skill';
-}
+export const isSkillRuleType = isSkillCheckType;

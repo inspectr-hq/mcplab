@@ -718,11 +718,17 @@ function ScenarioCard({
   }, [assistantAutoOpenNonce, consumedAutoOpenNonce]);
 
   const serverIdsKey = scenario.serverIds.join('|');
+  // Bumped whenever the selected servers change, so suggestions requested for an earlier
+  // selection are discarded when they arrive late instead of repopulating the lists.
+  const serverSelectionRef = useRef(0);
   useEffect(() => {
+    serverSelectionRef.current += 1;
     setAvailableToolNames(null);
     setToolNamesError(null);
+    setToolNamesLoading(false);
     setResourceSuggestions(null);
     setResourceSuggestionsError(null);
+    setResourceSuggestionsLoading(false);
   }, [serverIdsKey]);
 
   useEffect(() => {
@@ -826,6 +832,8 @@ function ScenarioCard({
 
   const loadAvailableTools = async () => {
     if (!canLoadToolNames || readOnly) return;
+    const selection = serverSelectionRef.current;
+    const isCurrent = () => serverSelectionRef.current === selection;
     setToolNamesLoading(true);
     setToolNamesError(null);
     try {
@@ -842,17 +850,21 @@ function ScenarioCard({
           for (const tool of server.tools) discovered.add(tool.name);
         }
       }
-      setAvailableToolNames(Array.from(discovered).sort((a, b) => a.localeCompare(b)));
+      if (isCurrent())
+        setAvailableToolNames(Array.from(discovered).sort((a, b) => a.localeCompare(b)));
     } catch (err) {
-      setToolNamesError(err instanceof Error ? err.message : 'Failed to load tools');
+      if (isCurrent())
+        setToolNamesError(err instanceof Error ? err.message : 'Failed to load tools');
     } finally {
-      setToolNamesLoading(false);
+      if (isCurrent()) setToolNamesLoading(false);
     }
   };
 
   // Reads only each server's native resource catalog; never calls server-provided tools.
   const loadResourceSuggestions = async () => {
     if (!canLoadToolNames || readOnly) return;
+    const selection = serverSelectionRef.current;
+    const isCurrent = () => serverSelectionRef.current === selection;
     setResourceSuggestionsLoading(true);
     setResourceSuggestionsError(null);
     try {
@@ -868,11 +880,14 @@ function ScenarioCard({
         });
         catalogs.push(...res.servers.map((server) => server.catalog));
       }
-      setResourceSuggestions(collectResourceSuggestions(catalogs));
+      if (isCurrent()) setResourceSuggestions(collectResourceSuggestions(catalogs));
     } catch (err) {
-      setResourceSuggestionsError(err instanceof Error ? err.message : 'Failed to load resources');
+      if (isCurrent())
+        setResourceSuggestionsError(
+          err instanceof Error ? err.message : 'Failed to load resources'
+        );
     } finally {
-      setResourceSuggestionsLoading(false);
+      if (isCurrent()) setResourceSuggestionsLoading(false);
     }
   };
 

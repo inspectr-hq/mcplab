@@ -224,6 +224,55 @@ describe('ScenarioForm checks editor', () => {
     ]);
   });
 
+  it('discards suggestions that arrive after the selected servers changed', async () => {
+    let finishDiscovery: (value: unknown) => void = () => undefined;
+    mockSource.discoverToolsForAnalysis.mockReturnValue(
+      new Promise((resolve) => {
+        finishDiscovery = resolve;
+      })
+    );
+    const servers = [
+      { id: 'old', name: 'Old', transport: 'streamable-http', url: 'https://old/mcp' },
+      { id: 'new', name: 'New', transport: 'streamable-http', url: 'https://new/mcp' }
+    ] as ServerConfig[];
+    const form = (serverIds: string[]) => (
+      <ScenarioForm
+        scenarios={[{ ...baseScenario(), serverIds }]}
+        agents={[] as AgentConfig[]}
+        servers={servers}
+        onChange={vi.fn()}
+      />
+    );
+    const { rerender } = render(form(['old']));
+
+    fireEvent.click(screen.getAllByRole('combobox')[1]);
+    fireEvent.click(screen.getByText('Required Skill'));
+    fireEvent.click(screen.getByRole('button', { name: 'Load skill suggestions' }));
+    await waitFor(() => expect(mockSource.discoverToolsForAnalysis).toHaveBeenCalled());
+
+    rerender(form(['new']));
+    finishDiscovery({
+      servers: [
+        {
+          tools: [],
+          catalog: {
+            resources: {
+              status: 'ready',
+              items: [{ uri: 'skill://stale/SKILL.md', name: 'stale' }]
+            },
+            resourceTemplates: { status: 'ready', items: [] },
+            prompts: { status: 'unsupported' }
+          }
+        }
+      ]
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Load skill suggestions' })).toBeInTheDocument()
+    );
+    expect(screen.queryByText('skill://stale/SKILL.md')).not.toBeInTheDocument();
+  });
+
   it('adds a forbidden resource check for any selected server', async () => {
     const onChange = vi.fn();
     render(

@@ -154,6 +154,25 @@ export function evaluateResourceChecks(
   return { failures, check_results };
 }
 
+/**
+ * Why a resource or skill rule URI is invalid, or undefined when it is valid. A URI is one
+ * non-empty token without whitespace; skill rules must name the skill's `SKILL.md` file.
+ * Shared by config validation and editors so both accept exactly the same URIs.
+ */
+export function resourceRuleUriIssue(
+  uri: unknown,
+  kind: 'resource' | 'skill'
+): 'invalid_uri' | 'not_skill_document' | undefined {
+  if (typeof uri !== 'string' || !uri || /\s/.test(uri)) return 'invalid_uri';
+  if (kind === 'skill' && !uri.endsWith('/SKILL.md')) return 'not_skill_document';
+  return undefined;
+}
+
+/** Whether a rule type checks a skill's `SKILL.md` rather than a plain resource. */
+export function isSkillCheckType(type: ResourceCheckType): boolean {
+  return type === 'required_skill' || type === 'forbidden_skill';
+}
+
 const RESOURCE_RULE_LISTS = [
   ['resource_constraints', 'required_resources'],
   ['resource_constraints', 'forbidden_resources'],
@@ -205,10 +224,13 @@ export function validateEvalResourceRules(
         )
           throw new Error(`${at}.server must be a non-empty server name.`);
       }
-      const uri = objectEntry ? objectEntry.uri : entry;
-      if (typeof uri !== 'string' || !uri.trim() || /\s/.test(uri))
+      const issue = resourceRuleUriIssue(
+        objectEntry ? objectEntry.uri : entry,
+        group === 'skill_constraints' ? 'skill' : 'resource'
+      );
+      if (issue === 'invalid_uri')
         throw new Error(`${at} must be a URI string or { uri, server } with a non-empty URI.`);
-      if (group === 'skill_constraints' && !uri.endsWith('/SKILL.md'))
+      if (issue === 'not_skill_document')
         throw new Error(`${at} must be a skill's SKILL.md URI (e.g. skill://name/SKILL.md).`);
     });
   }

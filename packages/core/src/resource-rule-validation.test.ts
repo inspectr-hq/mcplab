@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  resourceRuleUriIssue,
   resourceConstraintsFromRuleEntries,
   resourceRuleEntriesFromEval,
   validateEvalResourceRules
@@ -68,5 +69,20 @@ describe('resource rule entries', () => {
         { type: 'forbidden_skill', value: ` ${SKILL} `, server: ' ' }
       ])
     ).toEqual({ skill_constraints: { forbidden_skills: [SKILL] } });
+  });
+});
+
+describe('resourceRuleUriIssue', () => {
+  it.each([
+    ['docs://guide.md', 'resource', undefined],
+    ['skill://acme/triage/SKILL.md', 'skill', undefined],
+    ['skill://triage/routing.md', 'resource', undefined],
+    ['skill://triage/routing.md', 'skill', 'not_skill_document'],
+    ['', 'resource', 'invalid_uri'],
+    [' docs://a', 'resource', 'invalid_uri'],
+    ['docs://a b', 'resource', 'invalid_uri'],
+    [42, 'skill', 'invalid_uri']
+  ] as const)('%j as %s -> %s', (uri, kind, issue) => {
+    expect(resourceRuleUriIssue(uri, kind)).toBe(issue);
   });
 });
