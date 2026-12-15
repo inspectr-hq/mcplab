@@ -1,4 +1,5 @@
 import type { ServerComparisonMetadata } from '@inspectr/mcplab-core';
+export { DEFAULT_AGENT_TOOL_OUTPUT_LIMITS } from '@inspectr/mcplab-core';
 export {
   discoverMcpCatalogSkills,
   parseMcpSkillManifest,
@@ -894,6 +895,7 @@ export interface EvalDataSource {
       name: string;
       prompt: string;
       serverNames: string[];
+      agentContext?: AgentContext;
       attachments: ScenarioAttachment[];
       evalRules: Array<{
         type: EvalRule['type'];

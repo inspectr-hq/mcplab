@@ -11,6 +11,7 @@ import {
   createRunId,
   runAll,
   validateEvalToolRules,
+  validateAgentContext,
   validateEvalResourceRules,
   resourceConstraintsFromRuleEntries,
   resolveWorkspaceEvaluation,
@@ -25,6 +26,7 @@ import {
   type WorkspaceEvaluation,
   type BrowserAgentConfig,
   type ScenarioAttachment,
+  type AgentContext,
   type ScenarioRunTraceRecord
 } from '@inspectr/mcplab-core';
 import { persistAppRunArtifacts } from './app-run-artifacts.js';
@@ -95,6 +97,7 @@ type PreviewRunRequestBody = {
     name?: unknown;
     prompt?: unknown;
     serverNames?: unknown;
+    agentContext?: unknown;
     attachments?: unknown;
     evalRules?: unknown;
     extractRules?: unknown;
@@ -733,6 +736,17 @@ export async function handleRunsRoutes(params: {
 
     const previewWarnings: string[] = [];
     const coreEval = toCoreEvalRules(evalRules, previewWarnings);
+    const rawAgentContext = scenarioBody?.agentContext;
+    if (rawAgentContext !== undefined) {
+      let context: AgentContext;
+      try {
+        context = validateAgentContext(rawAgentContext);
+      } catch (error) {
+        asJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
+        return true;
+      }
+      if (coreEval) coreEval.agent_context = context;
+    }
     try {
       validateEvalToolRules(coreEval, `Scenario "${scenarioId}"`);
       validateEvalResourceRules(coreEval, `Scenario "${scenarioId}"`);
@@ -963,6 +977,7 @@ function toCoreEvalRules(
       equals?: unknown;
       label?: unknown;
       prompt?: unknown;
+    context?: unknown;
       sequence?: unknown;
     };
     const type = String(rule.type ?? '').trim();
@@ -1032,7 +1047,14 @@ function toCoreEvalRules(
       continue;
     }
     if (type === 'agent_check' && label && prompt) {
-      agentAssertions.push({ label, prompt });
+      const context = (rule as { context?: unknown }).context;
+      agentAssertions.push({
+        label,
+        prompt,
+        ...(context && typeof context === 'object' && !Array.isArray(context)
+          ? { context: context as { tool_outputs?: string[] } }
+          : {})
+      });
       continue;
     }
   }

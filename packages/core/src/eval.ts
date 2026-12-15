@@ -17,6 +17,7 @@ import {
   parseToolAlternatives
 } from './tool-rule-expressions.js';
 import { buildResourceCheckResults } from './resource-checks.js';
+import { DEFAULT_AGENT_TOOL_OUTPUT_LIMITS } from './agent-context.js';
 
 export interface EvalResult {
   pass: boolean;
@@ -43,6 +44,7 @@ export interface EvaluateScenarioWithAgentChecksOptions {
   availableToolNames?: string[];
   judgeAgentAssertions?: (input: JudgeAgentAssertionsInput) => Promise<AgentAssertionJudgeResult[]>;
   scenarioPrompt?: string;
+  toolTelemetryAvailable?: boolean;
 }
 
 export function buildNotExecutedCheckResults(evalRules?: EvalRules): CheckResult[] {
@@ -212,18 +214,33 @@ export async function evaluateScenarioWithAgentChecks(
 
   try {
     const cfg = evalRules?.agent_context;
-    const builtContext: AgentJudgeContext = cfg
+    const hasPerCheckToolOutputs = agentAssertions.some((assertion) => assertion.context?.tool_outputs);
+    const outputContext = cfg?.include_tool_outputs || hasPerCheckToolOutputs
+      ? buildToolOutputContext(options.toolCalls ?? [], cfg ?? {})
+      : undefined;
+    const builtContext: AgentJudgeContext = cfg || hasPerCheckToolOutputs
       ? {
-          ...(cfg.include_prompt && options.scenarioPrompt != null && options.scenarioPrompt !== ''
+          ...(cfg?.include_prompt && options.scenarioPrompt != null && options.scenarioPrompt !== ''
             ? { scenario_prompt: options.scenarioPrompt }
             : {}),
-          ...(cfg.include_tool_sequence ? { tool_sequence: toolSequence } : {}),
-          ...(cfg.include_tool_inputs
+          ...(cfg?.include_tool_sequence ? { tool_sequence: toolSequence } : {}),
+          ...(cfg?.include_tool_inputs
             ? {
                 tool_inputs: (options.toolCalls ?? []).map(({ name, arguments: args }) => ({
                   tool: name,
                   arguments: args as Record<string, unknown>
                 }))
+              }
+            : {}),
+          ...(cfg?.include_tool_outputs || hasPerCheckToolOutputs
+            ? {
+                tool_outputs: outputContext?.entries ?? [],
+                ...(outputContext?.omitted_calls.length
+                  ? { tool_outputs_omitted: outputContext.omitted_calls }
+                  : {}),
+                ...(options.toolTelemetryAvailable === false || outputContext?.incomplete
+                  ? { tool_outputs_incomplete: true }
+                  : {})
               }
             : {})
         }
@@ -247,13 +264,20 @@ export async function evaluateScenarioWithAgentChecks(
         });
         continue;
       }
-      if (!judged.pass) failures.push(judged.reason);
+      if (!judged.pass && !judged.inconclusive) failures.push(judged.reason);
       check_results.push({
         type: 'agent_check',
         label: assertion.label,
-        status: judged.pass ? 'passed' : 'failed',
+        status: judged.inconclusive ? 'not_evaluated' : judged.pass ? 'passed' : 'failed',
         reason: judged.reason,
-        ...(judged.metadata ? { metadata: judged.metadata } : {})
+        ...((judged.metadata || judged.inconclusive)
+          ? {
+              metadata: {
+                ...(judged.metadata ?? {}),
+                ...(judged.inconclusive ? { insufficient_tool_evidence: true } : {})
+              }
+            }
+          : {})
       });
     }
   } catch (error) {
@@ -269,6 +293,77 @@ export async function evaluateScenarioWithAgentChecks(
   }
 
   return { pass: failures.length === 0, failures, check_results };
+}
+
+function buildToolOutputContext(toolCalls: ToolCall[], cfg: NonNullable<EvalRules['agent_context']>) {
+  const config = cfg.tool_outputs ?? {};
+  const allowlist = config.tools?.length ? new Set(config.tools) : undefined;
+  const denylist = new Set(config.exclude_tools ?? []);
+  const perOutputLimit = config.max_chars_per_output ?? DEFAULT_AGENT_TOOL_OUTPUT_LIMITS.maxCharsPerOutput;
+  const totalLimit = config.max_chars_total ?? DEFAULT_AGENT_TOOL_OUTPUT_LIMITS.maxCharsTotal;
+  const selected = toolCalls.flatMap((call, index) => {
+    if ((allowlist && !allowlist.has(call.name)) || denylist.has(call.name)) return [];
+    if (config.include_errors === 'never' && call.is_error) return [];
+    const raw = judgeVisibleToolOutput(call.judge_output ?? call.result, config.prefer ?? 'structured');
+    const serialized = serializeToolOutput(raw);
+    return [{
+      index: index + 1,
+      tool: call.name,
+      ...(call.server ? { server: call.server } : {}),
+      is_error: call.is_error === true,
+      ...(serialized !== undefined ? { output: serialized } : {})
+    }];
+  });
+  const budgeted: NonNullable<AgentJudgeContext['tool_outputs']> = selected.map((entry) => {
+    const raw = entry.output;
+    if (raw === undefined) return { ...entry, unavailable: true };
+    return raw.length > perOutputLimit
+      ? { ...entry, output: `${raw.slice(0, perOutputLimit)}…`, truncated: true, original_chars: raw.length }
+      : entry;
+  });
+  const prioritized = [...budgeted].sort((a, b) => {
+    const errorFirst = config.include_errors === 'always' || config.include_errors === undefined;
+    return (errorFirst ? Number(b.is_error) - Number(a.is_error) : 0) || a.index - b.index;
+  });
+  const kept: typeof prioritized = [];
+  const omittedCalls: number[] = [];
+  for (const entry of prioritized) {
+    if (JSON.stringify([...kept, entry]).length <= totalLimit) kept.push(entry);
+    else omittedCalls.push(entry.index);
+  }
+  return {
+    entries: kept.sort((a, b) => a.index - b.index),
+    omitted_calls: omittedCalls.sort((a, b) => a - b),
+    incomplete:
+      kept.length === 0 ||
+      omittedCalls.length > 0 ||
+      budgeted.some((entry) => entry.unavailable || entry.truncated)
+  };
+}
+
+function serializeToolOutput(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  try {
+    return JSON.stringify(value) ?? String(value);
+  } catch {
+    return undefined;
+  }
+}
+
+function judgeVisibleToolOutput(result: unknown, prefer: 'structured' | 'text'): unknown {
+  if (!result || typeof result !== 'object' || Array.isArray(result)) return result;
+  const record = result as Record<string, unknown>;
+  if (prefer === 'structured' && record.structuredContent !== undefined) return record.structuredContent;
+  if (Array.isArray(record.content)) {
+    const textBlocks = record.content.flatMap((block) =>
+      block && typeof block === 'object' && (block as { type?: unknown }).type === 'text' &&
+      typeof (block as { text?: unknown }).text === 'string'
+        ? [(block as { text: string }).text]
+        : []
+    );
+    if (textBlocks.length) return textBlocks.join('\n');
+  }
+  return result;
 }
 
 /**

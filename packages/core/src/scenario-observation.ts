@@ -87,6 +87,7 @@ export async function evaluateScenarioObservation({
       toolCalls,
       availableToolNames: observation.availableToolNames,
       scenarioPrompt: scenario.prompt,
+      toolTelemetryAvailable: hasToolTelemetry,
       judgeAgentAssertions
     }
   );

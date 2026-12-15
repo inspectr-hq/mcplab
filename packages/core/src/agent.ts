@@ -174,13 +174,13 @@ export function buildSingleCheckJudgeResponseFormat(): JsonSchemaResponseFormat 
   };
 }
 
-export function buildBatchJudgeResponseFormat(): JsonSchemaResponseFormat {
+export function buildBatchJudgeResponseFormat(includeInconclusive = false): JsonSchemaResponseFormat {
   return {
     type: 'json_schema',
     json_schema: {
       name: 'judge_batch_result',
       strict: true,
-      schema: buildJudgeBatchResultSchema()
+      schema: buildJudgeBatchResultSchema(includeInconclusive)
     }
   };
 }
@@ -197,7 +197,13 @@ function buildJudgeResultSchema() {
   };
 }
 
-function buildJudgeBatchResultSchema() {
+function buildJudgeBatchResultSchema(includeInconclusive: boolean) {
+  const properties = {
+    id: { type: 'string' },
+    pass: { type: 'boolean' },
+    ...(includeInconclusive ? { inconclusive: { type: 'boolean' } } : {}),
+    reason: { type: 'string' }
+  };
   return {
     type: 'object',
     properties: {
@@ -205,12 +211,8 @@ function buildJudgeBatchResultSchema() {
         type: 'array',
         items: {
           type: 'object',
-          properties: {
-            id: { type: 'string' },
-            pass: { type: 'boolean' },
-            reason: { type: 'string' }
-          },
-          required: ['id', 'pass', 'reason'],
+          properties,
+          required: ['id', 'pass', ...(includeInconclusive ? ['inconclusive'] : []), 'reason'],
           additionalProperties: false
         }
       }
@@ -492,7 +494,6 @@ export async function runAgentScenario(params: {
             result = await mcp.callTool(resolved.server, toolCall.name, toolCall.arguments, {
               requestHeaders: requestHeadersFor(resolved.server)
             });
-            observedCall.result = result;
           } catch (err: any) {
             ok = false;
             result = { error: String(err?.message ?? err) };
@@ -506,6 +507,7 @@ export async function runAgentScenario(params: {
           if (access) resourceAccesses.push(access);
         }
 
+        recordObservedToolResult(observedCall, result, ok);
         const tsEnd = new Date();
         const durationMs = tsEnd.getTime() - tsStart.getTime();
         toolResultBlocks.push({
@@ -599,6 +601,13 @@ export async function runAgentScenario(params: {
     traceProvider: agent.provider,
     traceModel: agent.model
   };
+}
+
+function recordObservedToolResult(call: ToolCall, result: unknown, succeeded: boolean): void {
+  const isMcpError = Boolean(result && typeof result === 'object' && (result as { isError?: unknown }).isError === true);
+  call.result = succeeded || isMcpError ? result : undefined;
+  call.judge_output = result;
+  call.is_error = !succeeded || isMcpError;
 }
 
 export async function chatWithAgent(params: {

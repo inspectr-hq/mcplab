@@ -529,6 +529,15 @@ describe('judge response formats', () => {
       }
     });
   });
+
+  it('adds an inconclusive field only when tool outputs are in judge context', () => {
+    const format = buildBatchJudgeResponseFormat(true);
+    const item = (format.json_schema.schema.properties as any).results.items;
+    expect(item.properties.inconclusive).toEqual({ type: 'boolean' });
+    expect(item.required).toContain('inconclusive');
+    expect((buildBatchJudgeResponseFormat().json_schema.schema.properties as any).results.items.properties)
+      .not.toHaveProperty('inconclusive');
+  });
 });
 
 describe('models that reject temperature', () => {

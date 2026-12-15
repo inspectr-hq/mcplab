@@ -398,6 +398,11 @@ export async function evaluateSemanticAssertions(
 ): Promise<AgentAssertionJudgeResult[]> {
   throwIfAborted(params.signal);
   if (params.assertions.length === 0) return [];
+  if (
+    params.context?.tool_outputs_incomplete ||
+    params.assertions.some((assertion) => assertion.context?.tool_outputs)
+  )
+    return judgeAgentAssertions(params);
   const decisionConfig = params.evaluationDecision;
   if (!isDecisionEngineEnabled(decisionConfig)) {
     return judgeAgentAssertions(params);

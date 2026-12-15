@@ -795,6 +795,74 @@ describe('evaluateScenarioWithAgentChecks', () => {
     });
   });
 
+  it('truncates each selected result and marks the evidence incomplete', async () => {
+    const judgeAgentAssertions = vi.fn().mockResolvedValue([{ label: 'Check', pass: true, reason: 'ok' }]);
+    await evaluateScenarioWithAgentChecks('answer', ['save'], {
+      agent_assertions: [{ label: 'Check', prompt: 'Check result.' }],
+      agent_context: {
+        include_tool_outputs: true,
+        tool_outputs: { tools: ['save'], max_chars_per_output: 10 }
+      }
+    }, {
+      judgeAgentAssertions,
+      toolCalls: [{ name: 'save', arguments: {}, result: { value: '0123456789abcdef' } }]
+    });
+    const context = judgeAgentAssertions.mock.calls[0][0].context;
+    expect(context.tool_outputs[0]).toMatchObject({ truncated: true, original_chars: expect.any(Number) });
+    expect(context.tool_outputs_incomplete).toBe(true);
+  });
+
+  it('includes all tools by default and supports an exclude list', async () => {
+    const judgeAgentAssertions = vi.fn().mockResolvedValue([{ label: 'Check', pass: true, reason: 'ok' }]);
+    await evaluateScenarioWithAgentChecks('answer', ['save', 'read'], {
+      agent_assertions: [{ label: 'Check', prompt: 'Check result.' }],
+      agent_context: {
+        include_tool_outputs: true,
+        tool_outputs: { exclude_tools: ['read'] }
+      }
+    }, {
+      judgeAgentAssertions,
+      toolCalls: [
+        { name: 'save', arguments: {}, result: { id: 'one' } },
+        { name: 'read', arguments: {}, result: { secret: true } }
+      ]
+    });
+    expect(judgeAgentAssertions.mock.calls[0][0].context.tool_outputs.map((entry) => entry.tool)).toEqual(['save']);
+  });
+
+  it('keeps error results first within the total output budget', async () => {
+    const judgeAgentAssertions = vi.fn().mockResolvedValue([{ label: 'Check', pass: true, reason: 'ok' }]);
+    await evaluateScenarioWithAgentChecks('answer', ['read', 'save'], {
+      agent_assertions: [{ label: 'Check', prompt: 'Check result.' }],
+      agent_context: {
+        include_tool_outputs: true,
+        tool_outputs: { max_chars_total: 80, max_chars_per_output: 100 }
+      }
+    }, {
+      judgeAgentAssertions,
+      toolCalls: [
+        { name: 'read', arguments: {}, result: 'x'.repeat(60) },
+        { name: 'save', arguments: {}, result: { error: 'failed' }, is_error: true }
+      ]
+    });
+    const outputs = judgeAgentAssertions.mock.calls[0][0].context.tool_outputs;
+    expect(outputs.map((entry) => entry.tool)).toContain('save');
+    expect(outputs.map((entry) => entry.tool)).not.toContain('read');
+    expect(judgeAgentAssertions.mock.calls[0][0].context.tool_outputs_omitted).toEqual([1]);
+  });
+
+  it('marks a judge check inconclusive when it cannot verify missing output', async () => {
+    const judgeAgentAssertions = vi.fn().mockResolvedValue([
+      { label: 'Check', pass: false, inconclusive: true, reason: 'Tool output was unavailable.' }
+    ]);
+    const result = await evaluateScenarioWithAgentChecks('answer', [], {
+      agent_assertions: [{ label: 'Check', prompt: 'Verify result.' }],
+      agent_context: { include_tool_outputs: true }
+    }, { judgeAgentAssertions, toolTelemetryAvailable: false });
+    expect(result.check_results[0]).toMatchObject({ status: 'not_evaluated', metadata: { insufficient_tool_evidence: true } });
+    expect(result.failures).toEqual([]);
+  });
+
   it('includes both context fields when both flags are true', async () => {
     const judgeAgentAssertions = vi
       .fn()

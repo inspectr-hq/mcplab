@@ -50,6 +50,7 @@ import {
   readTestCaseFile,
   updateTestCaseFile,
   buildScenarioEntry,
+  validateAgentContext,
   isValidToolExpression,
   DEFAULT_BROWSER_PROVIDER_PROFILES,
   mergeBrowserProviderProfiles,
@@ -399,7 +400,8 @@ const ToolInputAssertionSchema = z
 const AgentAssertionSchema = z
   .object({
     label: z.string().describe('Stable name for the semantic check.'),
-    prompt: z.string().describe('Question the judge should answer about the scenario result.')
+    prompt: z.string().describe('Question the judge should answer about the scenario result.'),
+    context: z.object({ tool_outputs: z.array(z.string().min(1)) }).optional()
   })
   .describe('Semantic checks for requirements that are not reliably deterministic.');
 const AgentContextSchema = z
@@ -415,7 +417,23 @@ const AgentContextSchema = z
     include_tool_inputs: z
       .boolean()
       .optional()
-      .describe('Include raw MCP tool arguments in judge context.')
+      .describe('Include raw MCP tool arguments in judge context.'),
+    include_tool_outputs: z.boolean().optional(),
+    tool_outputs: z.object({
+      tools: z.array(z.string().min(1)).optional(),
+      exclude_tools: z.array(z.string().min(1)).optional(),
+      max_chars_per_output: z.number().int().positive().optional(),
+      max_chars_total: z.number().int().positive().optional(),
+      prefer: z.enum(['structured', 'text']).optional(),
+      include_errors: z.enum(['always', 'if_space', 'never']).optional()
+    }).optional()
+  })
+  .superRefine((context, refinement) => {
+    try {
+      validateAgentContext(context);
+    } catch (error) {
+      refinement.addIssue({ code: 'custom', message: error instanceof Error ? error.message : String(error) });
+    }
   })
   .describe('Shared context sent to every agent assertion.');
 const ToolExpressionSchema = z

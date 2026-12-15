@@ -323,7 +323,11 @@ function buildCoreEvalBlock(
     .filter((rule) => rule.type === 'agent_check')
     .flatMap((rule) =>
       rule.label?.trim() && rule.prompt?.trim()
-        ? [{ label: rule.label.trim(), prompt: rule.prompt.trim() }]
+        ? [{
+            label: rule.label.trim(),
+            prompt: rule.prompt.trim(),
+            ...(rule.context ? { context: rule.context } : {})
+          }]
         : []
     );
 
@@ -338,7 +342,9 @@ function buildCoreEvalBlock(
   const agent_context = {
     ...(agentContext?.include_prompt ? { include_prompt: true } : {}),
     ...(agentContext?.include_tool_sequence ? { include_tool_sequence: true } : {}),
-    ...(agentContext?.include_tool_inputs ? { include_tool_inputs: true } : {})
+    ...(agentContext?.include_tool_inputs ? { include_tool_inputs: true } : {}),
+    ...(agentContext?.include_tool_outputs ? { include_tool_outputs: true } : {}),
+    ...(agentContext?.tool_outputs ? { tool_outputs: agentContext.tool_outputs } : {})
   };
   const hasAgentContext = Object.keys(agent_context).length > 0;
   const resourceConstraints = resourceConstraintsFromRuleEntries(evalRules);
@@ -564,7 +570,8 @@ export function fromCoreConfigYaml(record: WorkspaceConfigRecord): EvalConfig {
       evalRules.push({
         type: 'agent_check',
         label: assertion.label,
-        prompt: assertion.prompt
+        prompt: assertion.prompt,
+        ...(assertion.context ? { context: assertion.context } : {})
       });
     }
 
@@ -572,11 +579,15 @@ export function fromCoreConfigYaml(record: WorkspaceConfigRecord): EvalConfig {
       scenario.eval?.agent_context &&
       (scenario.eval.agent_context.include_prompt ||
         scenario.eval.agent_context.include_tool_sequence ||
-        scenario.eval.agent_context.include_tool_inputs)
+        scenario.eval.agent_context.include_tool_inputs ||
+        scenario.eval.agent_context.include_tool_outputs ||
+        scenario.eval.agent_context.tool_outputs)
         ? {
             include_prompt: scenario.eval.agent_context.include_prompt,
             include_tool_sequence: scenario.eval.agent_context.include_tool_sequence,
-            include_tool_inputs: scenario.eval.agent_context.include_tool_inputs
+            include_tool_inputs: scenario.eval.agent_context.include_tool_inputs,
+            include_tool_outputs: scenario.eval.agent_context.include_tool_outputs,
+            tool_outputs: scenario.eval.agent_context.tool_outputs
           }
         : undefined;
     const mappedScenario: EvalConfig['scenarios'][number] = {

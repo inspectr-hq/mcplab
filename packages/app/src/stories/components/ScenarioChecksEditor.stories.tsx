@@ -109,6 +109,22 @@ export const WithResourceAndSkillChecks: Story = {
   }
 };
 
+export const WithToolOutputContext: Story = {
+  args: {
+    scenario: {
+      ...triageScenario,
+      agentContext: {
+        include_tool_outputs: true,
+        tool_outputs: { tools: ['save_item', 'whoami'] }
+      }
+    }
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByLabelText('Include tool outputs')).toBeChecked();
+    await expect(canvas.getByLabelText('Tool names, one per line')).toHaveValue('save_item\nwhoami');
+  }
+};
+
 export const AddRequiredSkill: Story = {
   args: { scenario: { ...triageScenario, evalRules: [] } },
   play: async ({ args, canvas, userEvent }) => {

@@ -1,4 +1,5 @@
 import type { EvalRules } from './types.js';
+import { validateAgentContext } from './agent-context.js';
 
 /** Split a `search | lookup` expression into trimmed tool names. */
 export function parseToolAlternatives(expression: string): string[] {
@@ -41,6 +42,13 @@ export function validateEvalToolRules(rules: EvalRules | undefined, context = 'E
   if (rules === undefined) return;
   if (!rules || typeof rules !== 'object' || Array.isArray(rules)) {
     throw new Error(`${context} must be an object.`);
+  }
+  if (rules.agent_context !== undefined) {
+    try {
+      validateAgentContext(rules.agent_context);
+    } catch (error) {
+      throw new Error(`${context}: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
   const rawRules = rules as unknown as Record<string, unknown>;
   const rawConstraints = rawRules.tool_constraints;

@@ -355,6 +355,7 @@ export interface AgentAssertionJudgeResult {
   label: string;
   pass: boolean;
   reason: string;
+  inconclusive?: boolean;
   metadata?: Record<string, unknown>;
 }
 
@@ -630,6 +631,7 @@ export interface ResponseAssertionJsonPathNotExists {
 export interface AgentAssertion {
   label: string;
   prompt: string;
+  context?: { tool_outputs?: string[] };
 }
 
 export interface ToolInputAssertionBase {
@@ -662,12 +664,33 @@ export interface AgentContext {
   include_prompt?: boolean;
   include_tool_sequence?: boolean;
   include_tool_inputs?: boolean;
+  include_tool_outputs?: boolean;
+  tool_outputs?: {
+    tools?: string[];
+    exclude_tools?: string[];
+    max_chars_per_output?: number;
+    max_chars_total?: number;
+    prefer?: 'structured' | 'text';
+    include_errors?: 'always' | 'if_space' | 'never';
+  };
 }
 
 export interface AgentJudgeContext {
   scenario_prompt?: string;
   tool_sequence?: string[];
   tool_inputs?: Array<{ tool: string; arguments: unknown }>;
+  tool_outputs?: Array<{
+    index: number;
+    tool: string;
+    server?: string;
+    is_error: boolean;
+    output?: unknown;
+    truncated?: boolean;
+    original_chars?: number;
+    unavailable?: boolean;
+  }>;
+  tool_outputs_incomplete?: boolean;
+  tool_outputs_omitted?: number[];
 }
 
 export type ResponseAssertion =
@@ -847,7 +870,9 @@ export interface ToolCall {
   name: string;
   arguments: Record<string, unknown> | unknown;
   result?: unknown;
+  judge_output?: unknown;
   server?: string;
+  is_error?: boolean;
 }
 
 export interface LlmMessage {

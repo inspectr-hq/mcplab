@@ -567,7 +567,14 @@
                       "required": ["label", "prompt"],
                       "properties": {
                         "label": { "type": "string", "minLength": 1 },
-                        "prompt": { "type": "string", "minLength": 1 }
+                        "prompt": { "type": "string", "minLength": 1 },
+                        "context": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "tool_outputs": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+                          }
+                        }
                       }
                     }
                   },
@@ -593,7 +600,20 @@
                     "properties": {
                       "include_prompt": { "type": "boolean" },
                       "include_tool_sequence": { "type": "boolean" },
-                      "include_tool_inputs": { "type": "boolean" }
+                      "include_tool_inputs": { "type": "boolean" },
+                      "include_tool_outputs": { "type": "boolean" },
+                      "tool_outputs": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "tools": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+                          "exclude_tools": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+                          "max_chars_per_output": { "type": "integer", "minimum": 1 },
+                          "max_chars_total": { "type": "integer", "minimum": 1 },
+                          "prefer": { "enum": ["structured", "text"] },
+                          "include_errors": { "enum": ["always", "if_space", "never"] }
+                        }
+                      }
                     }
                   }
                 }

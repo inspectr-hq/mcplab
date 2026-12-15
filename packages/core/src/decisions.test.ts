@@ -634,6 +634,14 @@ describe('semantic decision routing', () => {
     expect(result.every(({ reason }) => reason === 'Judge explanation')).toBe(true);
     expect(result.every(({ metadata }) => metadata?.decision_provider === undefined)).toBe(true);
   });
+  it('uses the judge directly when tool output evidence is incomplete', async () => {
+    await evaluateSemanticAssertions({
+      ...semanticInput,
+      context: { tool_outputs: [], tool_outputs_incomplete: true }
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(chatMock).toHaveBeenCalledTimes(1);
+  });
   it('requires an LLM judge at the typed evaluation boundary', () => {
     expectTypeOf<SemanticEvaluationParams['judge']['agent']>().toEqualTypeOf<LlmAgentConfig>();
   });
