@@ -535,8 +535,10 @@ describe('judge response formats', () => {
     const item = (format.json_schema.schema.properties as any).results.items;
     expect(item.properties.inconclusive).toEqual({ type: 'boolean' });
     expect(item.required).toContain('inconclusive');
-    expect((buildBatchJudgeResponseFormat().json_schema.schema.properties as any).results.items.properties)
-      .not.toHaveProperty('inconclusive');
+    expect(
+      (buildBatchJudgeResponseFormat().json_schema.schema.properties as any).results.items
+        .properties
+    ).not.toHaveProperty('inconclusive');
   });
 });
 

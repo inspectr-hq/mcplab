@@ -15,31 +15,37 @@ it('accepts evaluation configs without top-level agents or servers', () => {
 });
 
 it('accepts bounded tool output context and per-check tool selections', () => {
-  expect(validate({
-    scenarios: [{
-      id: 'tool-output-check',
-      prompt: 'Save an item',
-      mcp_servers: [{ ref: 'workspace' }],
-      eval: {
-        agent_context: {
-          include_tool_outputs: true,
-          tool_outputs: {
-            tools: ['save_item'],
-            exclude_tools: ['read_resource'],
-            prefer: 'structured',
-            include_errors: 'always',
-            max_chars_per_output: 9000,
-            max_chars_total: 50000
+  expect(
+    validate({
+      scenarios: [
+        {
+          id: 'tool-output-check',
+          prompt: 'Save an item',
+          mcp_servers: [{ ref: 'workspace' }],
+          eval: {
+            agent_context: {
+              include_tool_outputs: true,
+              tool_outputs: {
+                tools: ['save_item'],
+                exclude_tools: ['read_resource'],
+                prefer: 'structured',
+                include_errors: 'always',
+                max_chars_per_output: 9000,
+                max_chars_total: 50000
+              }
+            },
+            agent_assertions: [
+              {
+                label: 'Reports saved identifier',
+                prompt: 'Does the answer report the identifier?',
+                context: { tool_outputs: ['save_item'] }
+              }
+            ]
           }
-        },
-        agent_assertions: [{
-          label: 'Reports saved identifier',
-          prompt: 'Does the answer report the identifier?',
-          context: { tool_outputs: ['save_item'] }
-        }]
-      }
-    }]
-  })).toBe(true);
+        }
+      ]
+    })
+  ).toBe(true);
 });
 
 const valid = [

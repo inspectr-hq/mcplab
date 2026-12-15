@@ -22,7 +22,9 @@ export function buildJudgeBatchPayload(
       ...(assertion.context?.tool_outputs
         ? {
             context: {
-              tool_outputs: (context?.tool_outputs ?? []).filter((output) => assertion.context?.tool_outputs?.includes(output.tool))
+              tool_outputs: (context?.tool_outputs ?? []).filter((output) =>
+                assertion.context?.tool_outputs?.includes(output.tool)
+              )
             }
           }
         : {})
@@ -50,7 +52,10 @@ export function mapJudgeBatchResults(params: {
     );
   }
 
-  const resultsById = new Map<string, { id: string; pass: boolean; inconclusive?: boolean; reason: string }>();
+  const resultsById = new Map<
+    string,
+    { id: string; pass: boolean; inconclusive?: boolean; reason: string }
+  >();
   for (const item of parsed.results) {
     if (!item || typeof item !== 'object') {
       throw new Error(

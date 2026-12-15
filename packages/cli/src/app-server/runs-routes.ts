@@ -977,7 +977,7 @@ function toCoreEvalRules(
       equals?: unknown;
       label?: unknown;
       prompt?: unknown;
-    context?: unknown;
+      context?: unknown;
       sequence?: unknown;
     };
     const type = String(rule.type ?? '').trim();

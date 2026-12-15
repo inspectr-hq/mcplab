@@ -214,37 +214,43 @@ export async function evaluateScenarioWithAgentChecks(
 
   try {
     const cfg = evalRules?.agent_context;
-    const hasPerCheckToolOutputs = agentAssertions.some((assertion) => assertion.context?.tool_outputs);
-    const outputContext = cfg?.include_tool_outputs || hasPerCheckToolOutputs
-      ? buildToolOutputContext(options.toolCalls ?? [], cfg ?? {})
-      : undefined;
-    const builtContext: AgentJudgeContext = cfg || hasPerCheckToolOutputs
-      ? {
-          ...(cfg?.include_prompt && options.scenarioPrompt != null && options.scenarioPrompt !== ''
-            ? { scenario_prompt: options.scenarioPrompt }
-            : {}),
-          ...(cfg?.include_tool_sequence ? { tool_sequence: toolSequence } : {}),
-          ...(cfg?.include_tool_inputs
-            ? {
-                tool_inputs: (options.toolCalls ?? []).map(({ name, arguments: args }) => ({
-                  tool: name,
-                  arguments: args as Record<string, unknown>
-                }))
-              }
-            : {}),
-          ...(cfg?.include_tool_outputs || hasPerCheckToolOutputs
-            ? {
-                tool_outputs: outputContext?.entries ?? [],
-                ...(outputContext?.omitted_calls.length
-                  ? { tool_outputs_omitted: outputContext.omitted_calls }
-                  : {}),
-                ...(options.toolTelemetryAvailable === false || outputContext?.incomplete
-                  ? { tool_outputs_incomplete: true }
-                  : {})
-              }
-            : {})
-        }
-      : {};
+    const hasPerCheckToolOutputs = agentAssertions.some(
+      (assertion) => assertion.context?.tool_outputs
+    );
+    const outputContext =
+      cfg?.include_tool_outputs || hasPerCheckToolOutputs
+        ? buildToolOutputContext(options.toolCalls ?? [], cfg ?? {})
+        : undefined;
+    const builtContext: AgentJudgeContext =
+      cfg || hasPerCheckToolOutputs
+        ? {
+            ...(cfg?.include_prompt &&
+            options.scenarioPrompt != null &&
+            options.scenarioPrompt !== ''
+              ? { scenario_prompt: options.scenarioPrompt }
+              : {}),
+            ...(cfg?.include_tool_sequence ? { tool_sequence: toolSequence } : {}),
+            ...(cfg?.include_tool_inputs
+              ? {
+                  tool_inputs: (options.toolCalls ?? []).map(({ name, arguments: args }) => ({
+                    tool: name,
+                    arguments: args as Record<string, unknown>
+                  }))
+                }
+              : {}),
+            ...(cfg?.include_tool_outputs || hasPerCheckToolOutputs
+              ? {
+                  tool_outputs: outputContext?.entries ?? [],
+                  ...(outputContext?.omitted_calls.length
+                    ? { tool_outputs_omitted: outputContext.omitted_calls }
+                    : {}),
+                  ...(options.toolTelemetryAvailable === false || outputContext?.incomplete
+                    ? { tool_outputs_incomplete: true }
+                    : {})
+                }
+              : {})
+          }
+        : {};
     const context: AgentJudgeContext | undefined =
       Object.keys(builtContext).length > 0 ? builtContext : undefined;
     const judgedResults = await options.judgeAgentAssertions({
@@ -270,7 +276,7 @@ export async function evaluateScenarioWithAgentChecks(
         label: assertion.label,
         status: judged.inconclusive ? 'not_evaluated' : judged.pass ? 'passed' : 'failed',
         reason: judged.reason,
-        ...((judged.metadata || judged.inconclusive)
+        ...(judged.metadata || judged.inconclusive
           ? {
               metadata: {
                 ...(judged.metadata ?? {}),
@@ -295,30 +301,44 @@ export async function evaluateScenarioWithAgentChecks(
   return { pass: failures.length === 0, failures, check_results };
 }
 
-function buildToolOutputContext(toolCalls: ToolCall[], cfg: NonNullable<EvalRules['agent_context']>) {
+function buildToolOutputContext(
+  toolCalls: ToolCall[],
+  cfg: NonNullable<EvalRules['agent_context']>
+) {
   const config = cfg.tool_outputs ?? {};
   const allowlist = config.tools?.length ? new Set(config.tools) : undefined;
   const denylist = new Set(config.exclude_tools ?? []);
-  const perOutputLimit = config.max_chars_per_output ?? DEFAULT_AGENT_TOOL_OUTPUT_LIMITS.maxCharsPerOutput;
+  const perOutputLimit =
+    config.max_chars_per_output ?? DEFAULT_AGENT_TOOL_OUTPUT_LIMITS.maxCharsPerOutput;
   const totalLimit = config.max_chars_total ?? DEFAULT_AGENT_TOOL_OUTPUT_LIMITS.maxCharsTotal;
   const selected = toolCalls.flatMap((call, index) => {
     if ((allowlist && !allowlist.has(call.name)) || denylist.has(call.name)) return [];
     if (config.include_errors === 'never' && call.is_error) return [];
-    const raw = judgeVisibleToolOutput(call.judge_output ?? call.result, config.prefer ?? 'structured');
+    const raw = judgeVisibleToolOutput(
+      call.judge_output ?? call.result,
+      config.prefer ?? 'structured'
+    );
     const serialized = serializeToolOutput(raw);
-    return [{
-      index: index + 1,
-      tool: call.name,
-      ...(call.server ? { server: call.server } : {}),
-      is_error: call.is_error === true,
-      ...(serialized !== undefined ? { output: serialized } : {})
-    }];
+    return [
+      {
+        index: index + 1,
+        tool: call.name,
+        ...(call.server ? { server: call.server } : {}),
+        is_error: call.is_error === true,
+        ...(serialized !== undefined ? { output: serialized } : {})
+      }
+    ];
   });
   const budgeted: NonNullable<AgentJudgeContext['tool_outputs']> = selected.map((entry) => {
     const raw = entry.output;
     if (raw === undefined) return { ...entry, unavailable: true };
     return raw.length > perOutputLimit
-      ? { ...entry, output: `${raw.slice(0, perOutputLimit)}…`, truncated: true, original_chars: raw.length }
+      ? {
+          ...entry,
+          output: `${raw.slice(0, perOutputLimit)}…`,
+          truncated: true,
+          original_chars: raw.length
+        }
       : entry;
   });
   const prioritized = [...budgeted].sort((a, b) => {
@@ -353,10 +373,13 @@ function serializeToolOutput(value: unknown): string | undefined {
 function judgeVisibleToolOutput(result: unknown, prefer: 'structured' | 'text'): unknown {
   if (!result || typeof result !== 'object' || Array.isArray(result)) return result;
   const record = result as Record<string, unknown>;
-  if (prefer === 'structured' && record.structuredContent !== undefined) return record.structuredContent;
+  if (prefer === 'structured' && record.structuredContent !== undefined)
+    return record.structuredContent;
   if (Array.isArray(record.content)) {
     const textBlocks = record.content.flatMap((block) =>
-      block && typeof block === 'object' && (block as { type?: unknown }).type === 'text' &&
+      block &&
+      typeof block === 'object' &&
+      (block as { type?: unknown }).type === 'text' &&
       typeof (block as { text?: unknown }).text === 'string'
         ? [(block as { text: string }).text]
         : []

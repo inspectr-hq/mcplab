@@ -174,7 +174,9 @@ export function buildSingleCheckJudgeResponseFormat(): JsonSchemaResponseFormat 
   };
 }
 
-export function buildBatchJudgeResponseFormat(includeInconclusive = false): JsonSchemaResponseFormat {
+export function buildBatchJudgeResponseFormat(
+  includeInconclusive = false
+): JsonSchemaResponseFormat {
   return {
     type: 'json_schema',
     json_schema: {
@@ -604,7 +606,9 @@ export async function runAgentScenario(params: {
 }
 
 function recordObservedToolResult(call: ToolCall, result: unknown, succeeded: boolean): void {
-  const isMcpError = Boolean(result && typeof result === 'object' && (result as { isError?: unknown }).isError === true);
+  const isMcpError = Boolean(
+    result && typeof result === 'object' && (result as { isError?: unknown }).isError === true
+  );
   call.result = succeeded || isMcpError ? result : undefined;
   call.judge_output = result;
   call.is_error = !succeeded || isMcpError;

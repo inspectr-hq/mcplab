@@ -27,7 +27,9 @@ export const SelectedTools: Story = {
     }
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByLabelText('Tool names, one per line')).toHaveValue('save_item\nwhoami');
+    await expect(canvas.getByLabelText('Tool names, one per line')).toHaveValue(
+      'save_item\nwhoami'
+    );
     await expect(canvas.getByLabelText('Exclude tools, one per line')).toHaveValue('read_resource');
   }
 };

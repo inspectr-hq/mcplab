@@ -10,7 +10,12 @@ export function validateAgentContext(value: unknown): AgentContext {
     throw new Error('agent_context must be an object.');
   }
   const context = value as Record<string, unknown>;
-  for (const field of ['include_prompt', 'include_tool_sequence', 'include_tool_inputs', 'include_tool_outputs']) {
+  for (const field of [
+    'include_prompt',
+    'include_tool_sequence',
+    'include_tool_inputs',
+    'include_tool_outputs'
+  ]) {
     if (context[field] !== undefined && typeof context[field] !== 'boolean') {
       throw new Error(`agent_context.${field} must be a boolean.`);
     }
@@ -44,7 +49,9 @@ export function validateAgentContext(value: unknown): AgentContext {
     config.include_errors !== undefined &&
     !['always', 'if_space', 'never'].includes(String(config.include_errors))
   ) {
-    throw new Error('agent_context.tool_outputs.include_errors must be always, if_space, or never.');
+    throw new Error(
+      'agent_context.tool_outputs.include_errors must be always, if_space, or never.'
+    );
   }
   return value as AgentContext;
 }

@@ -70,7 +70,9 @@ describe('evaluateScenarioObservation', () => {
         servers: ['workspace'],
         prompt: 'Save an item and report its identifier.',
         eval: {
-          agent_assertions: [{ label: 'Reports identifier', prompt: 'Does the answer report the ID?' }],
+          agent_assertions: [
+            { label: 'Reports identifier', prompt: 'Does the answer report the ID?' }
+          ],
           agent_context: { include_tool_outputs: true }
         }
       },
@@ -81,13 +83,15 @@ describe('evaluateScenarioObservation', () => {
         completedAt: '2026-09-08T10:00:01.000Z',
         executionSource: 'mcplab'
       },
-      judgeAgentAssertions: async () => [{
-        label: 'Reports identifier',
-        pass: false,
-        inconclusive: true,
-        reason: 'No tool result was available.',
-        metadata: { insufficient_tool_evidence: true }
-      }]
+      judgeAgentAssertions: async () => [
+        {
+          label: 'Reports identifier',
+          pass: false,
+          inconclusive: true,
+          reason: 'No tool result was available.',
+          metadata: { insufficient_tool_evidence: true }
+        }
+      ]
     });
 
     expect(result.outcome).toBe('incomplete');

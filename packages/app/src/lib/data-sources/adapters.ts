@@ -323,11 +323,13 @@ function buildCoreEvalBlock(
     .filter((rule) => rule.type === 'agent_check')
     .flatMap((rule) =>
       rule.label?.trim() && rule.prompt?.trim()
-        ? [{
-            label: rule.label.trim(),
-            prompt: rule.prompt.trim(),
-            ...(rule.context ? { context: rule.context } : {})
-          }]
+        ? [
+            {
+              label: rule.label.trim(),
+              prompt: rule.prompt.trim(),
+              ...(rule.context ? { context: rule.context } : {})
+            }
+          ]
         : []
     );
 

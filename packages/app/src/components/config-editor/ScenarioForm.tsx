@@ -460,12 +460,21 @@ function ScenarioCard({
       const label = newRuleLabel.trim();
       const prompt = newRulePrompt.trim();
       const nextRules = [...scenario.evalRules];
-      const selectedOutputTools = [...new Set(newRuleOutputTools.split('\n').map((name) => name.trim()).filter(Boolean))];
+      const selectedOutputTools = [
+        ...new Set(
+          newRuleOutputTools
+            .split('\n')
+            .map((name) => name.trim())
+            .filter(Boolean)
+        )
+      ];
       const nextRule = {
         type: 'agent_check',
         label,
         prompt,
-        ...(selectedOutputTools.length > 0 ? { context: { tool_outputs: selectedOutputTools } } : {})
+        ...(selectedOutputTools.length > 0
+          ? { context: { tool_outputs: selectedOutputTools } }
+          : {})
       } as const;
       const editingIndex = findRuleIndex(agentCheckEditingRule);
       if (editingIndex >= 0) nextRules[editingIndex] = nextRule;
@@ -1476,7 +1485,9 @@ function ScenarioCard({
                                         setAgentCheckEditingRule(rule);
                                         setNewRuleLabel(rule.label ?? '');
                                         setNewRulePrompt(rule.prompt ?? '');
-                                        setNewRuleOutputTools(rule.context?.tool_outputs?.join('\n') ?? '');
+                                        setNewRuleOutputTools(
+                                          rule.context?.tool_outputs?.join('\n') ?? ''
+                                        );
                                         setAgentCheckEditorOpen(true);
                                         return;
                                       }
@@ -1545,7 +1556,9 @@ function ScenarioCard({
                               className="min-h-[64px] text-xs"
                             />
                             <div className="space-y-1">
-                              <Label className="text-xs">Tool outputs for this check, optional</Label>
+                              <Label className="text-xs">
+                                Tool outputs for this check, optional
+                              </Label>
                               <Textarea
                                 value={newRuleOutputTools}
                                 onChange={(event) => setNewRuleOutputTools(event.target.value)}
@@ -2052,7 +2065,9 @@ function ScenarioCard({
                     enabled={scenario.agentContext?.include_tool_outputs ?? false}
                     config={scenario.agentContext?.tool_outputs}
                     disabled={readOnly}
-                    onChange={(patch) => onUpdate({ agentContext: { ...scenario.agentContext, ...patch } })}
+                    onChange={(patch) =>
+                      onUpdate({ agentContext: { ...scenario.agentContext, ...patch } })
+                    }
                   />
                 </CardContent>
               </Card>

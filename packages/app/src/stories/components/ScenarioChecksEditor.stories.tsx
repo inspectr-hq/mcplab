@@ -121,7 +121,9 @@ export const WithToolOutputContext: Story = {
   },
   play: async ({ canvas }) => {
     await expect(canvas.getByLabelText('Include tool outputs')).toBeChecked();
-    await expect(canvas.getByLabelText('Tool names, one per line')).toHaveValue('save_item\nwhoami');
+    await expect(canvas.getByLabelText('Tool names, one per line')).toHaveValue(
+      'save_item\nwhoami'
+    );
   }
 };
 
