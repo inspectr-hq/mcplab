@@ -1665,32 +1665,37 @@ function ScenarioCard({
                                   canLoadTools={canLoadToolNames}
                                   onLoadTools={loadResourceSuggestions}
                                 />
-                                <Select
-                                  value={newRuleServer || ANY_SERVER}
-                                  onValueChange={(next) =>
-                                    setNewRuleServer(next === ANY_SERVER ? '' : next)
-                                  }
-                                >
-                                  <SelectTrigger
-                                    className="h-8 w-44 text-xs"
-                                    aria-label="Server serving the resource"
+                                {/* With one server "any selected server" is that server, so only ask when it matters. */}
+                                {(selectedServerIds.length > 1 || newRuleServer) && (
+                                  <Select
+                                    value={newRuleServer || ANY_SERVER}
+                                    onValueChange={(next) =>
+                                      setNewRuleServer(next === ANY_SERVER ? '' : next)
+                                    }
                                   >
-                                    <SelectValue />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    <SelectItem value={ANY_SERVER}>Any selected server</SelectItem>
-                                    {[
-                                      ...new Set([
-                                        ...selectedServerIds,
-                                        ...(newRuleServer ? [newRuleServer] : [])
-                                      ])
-                                    ].map((serverId) => (
-                                      <SelectItem key={serverId} value={serverId}>
-                                        {serverId}
+                                    <SelectTrigger
+                                      className="h-8 w-44 text-xs"
+                                      aria-label="Server serving the resource"
+                                    >
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value={ANY_SERVER}>
+                                        Any selected server
                                       </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
+                                      {[
+                                        ...new Set([
+                                          ...selectedServerIds,
+                                          ...(newRuleServer ? [newRuleServer] : [])
+                                        ])
+                                      ].map((serverId) => (
+                                        <SelectItem key={serverId} value={serverId}>
+                                          {serverId}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                )}
                               </>
                             ) : newRuleType === 'forbidden_tool' ? (
                               <ToolNameInput
