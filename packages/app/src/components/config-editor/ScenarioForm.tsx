@@ -462,8 +462,7 @@ function ScenarioCard({
       const nextRule = {
         type: 'agent_check',
         label,
-        prompt,
-        ...(agentCheckEditingRule?.context ? { context: agentCheckEditingRule.context } : {})
+        prompt
       } as const;
       const editingIndex = findRuleIndex(agentCheckEditingRule);
       if (editingIndex >= 0) nextRules[editingIndex] = nextRule;

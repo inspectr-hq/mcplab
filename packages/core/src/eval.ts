@@ -214,50 +214,36 @@ export async function evaluateScenarioWithAgentChecks(
 
   try {
     const cfg = evalRules?.agent_context;
-    const hasPerCheckToolOutputs = agentAssertions.some(
-      (assertion) => assertion.context?.tool_outputs
-    );
-    const perCheckTools = new Set(
-      agentAssertions.flatMap((assertion) => assertion.context?.tool_outputs ?? [])
-    );
-    const outputContext =
-      cfg?.include_tool_outputs || hasPerCheckToolOutputs
-        ? buildToolOutputContext(options.toolCalls ?? [], cfg ?? {}, {
-            scenarioWide: cfg?.include_tool_outputs === true,
-            perCheckTools
-          })
-        : undefined;
-    const builtContext: AgentJudgeContext =
-      cfg || hasPerCheckToolOutputs
-        ? {
-            ...(cfg?.include_prompt &&
-            options.scenarioPrompt != null &&
-            options.scenarioPrompt !== ''
-              ? { scenario_prompt: options.scenarioPrompt }
-              : {}),
-            ...(cfg?.include_tool_sequence ? { tool_sequence: toolSequence } : {}),
-            ...(cfg?.include_tool_inputs
-              ? {
-                  tool_inputs: (options.toolCalls ?? []).map(({ name, arguments: args }) => ({
-                    tool: name,
-                    arguments: args as Record<string, unknown>
-                  }))
-                }
-              : {}),
-            ...(cfg?.include_tool_outputs || hasPerCheckToolOutputs
-              ? {
-                  tool_outputs: outputContext?.entries ?? [],
-                  ...(cfg?.include_tool_outputs ? {} : { tool_outputs_scope: 'checks' as const }),
-                  ...(outputContext?.omitted_calls.length
-                    ? { tool_outputs_omitted: outputContext.omitted_calls }
-                    : {}),
-                  ...(options.toolTelemetryAvailable === false || outputContext?.incomplete
-                    ? { tool_outputs_incomplete: true }
-                    : {})
-                }
-              : {})
-          }
-        : {};
+    const outputContext = cfg?.include_tool_outputs
+      ? buildToolOutputContext(options.toolCalls ?? [], cfg)
+      : undefined;
+    const builtContext: AgentJudgeContext = cfg
+      ? {
+          ...(cfg?.include_prompt && options.scenarioPrompt != null && options.scenarioPrompt !== ''
+            ? { scenario_prompt: options.scenarioPrompt }
+            : {}),
+          ...(cfg?.include_tool_sequence ? { tool_sequence: toolSequence } : {}),
+          ...(cfg?.include_tool_inputs
+            ? {
+                tool_inputs: (options.toolCalls ?? []).map(({ name, arguments: args }) => ({
+                  tool: name,
+                  arguments: args as Record<string, unknown>
+                }))
+              }
+            : {}),
+          ...(cfg?.include_tool_outputs
+            ? {
+                tool_outputs: outputContext?.entries ?? [],
+                ...(outputContext?.omitted_calls.length
+                  ? { tool_outputs_omitted: outputContext.omitted_calls }
+                  : {}),
+                ...(options.toolTelemetryAvailable === false || outputContext?.incomplete
+                  ? { tool_outputs_incomplete: true }
+                  : {})
+              }
+            : {})
+        }
+      : {};
     const context: AgentJudgeContext | undefined =
       Object.keys(builtContext).length > 0 ? builtContext : undefined;
     const judgedResults = await options.judgeAgentAssertions({
@@ -310,8 +296,7 @@ export async function evaluateScenarioWithAgentChecks(
 
 function buildToolOutputContext(
   toolCalls: ToolCall[],
-  cfg: NonNullable<EvalRules['agent_context']>,
-  selection: { scenarioWide: boolean; perCheckTools: Set<string> }
+  cfg: NonNullable<EvalRules['agent_context']>
 ) {
   const config = cfg.tool_output_options ?? {};
   const allowlist = config.tools?.length ? new Set(config.tools) : undefined;
@@ -322,8 +307,7 @@ function buildToolOutputContext(
   const isSelected = (call: ToolCall) => {
     if (config.include_errors === 'never' && call.is_error) return false;
     if (denylist.has(call.name)) return false;
-    if (selection.perCheckTools.has(call.name)) return true;
-    return selection.scenarioWide && (!allowlist || allowlist.has(call.name));
+    return !allowlist || allowlist.has(call.name);
   };
   const selected = toolCalls.flatMap((call, index) => {
     if (!isSelected(call)) return [];

@@ -1006,8 +1006,7 @@ describe('ScenarioForm checks editor', () => {
               {
                 type: 'agent_check',
                 label: 'Logical range',
-                prompt: 'Confirm the answer includes a valid logical time range.',
-                context: { tool_outputs: ['save_item'] }
+                prompt: 'Confirm the answer includes a valid logical time range.'
               }
             ]
           }
@@ -1041,8 +1040,7 @@ describe('ScenarioForm checks editor', () => {
       {
         type: 'agent_check',
         label: 'Time range',
-        prompt: 'Confirm the answer includes a valid earliest and latest time range.',
-        context: { tool_outputs: ['save_item'] }
+        prompt: 'Confirm the answer includes a valid earliest and latest time range.'
       }
     ]);
   });

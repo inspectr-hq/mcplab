@@ -877,31 +877,23 @@ describe('evaluateScenarioWithAgentChecks', () => {
     expect(judgeAgentAssertions.mock.calls[0][0].context.tool_outputs_omitted).toEqual([1]);
   });
 
-  it('selects per-check tool outputs before serializing or budgeting', async () => {
+  it('does not send outputs when scenario-wide outputs are disabled', async () => {
     const judgeAgentAssertions = vi
       .fn()
       .mockResolvedValue([{ label: 'Check', pass: true, reason: 'ok' }]);
     await evaluateScenarioWithAgentChecks(
       'answer',
-      ['read', 'save'],
+      ['save'],
       {
-        agent_assertions: [
-          { label: 'Check', prompt: 'Check save.', context: { tool_outputs: ['save'] } }
-        ],
-        agent_context: { tool_output_options: { max_chars_total: 256 } }
+        agent_assertions: [{ label: 'Check', prompt: 'Check save.' }],
+        agent_context: { tool_output_options: { tools: ['save'] } }
       },
       {
         judgeAgentAssertions,
-        toolCalls: [
-          { name: 'read', arguments: {}, result: { secret: 'x'.repeat(240) } },
-          { name: 'save', arguments: {}, result: { id: 'one' } }
-        ]
+        toolCalls: [{ name: 'save', arguments: {}, result: { id: 'one' } }]
       }
     );
-    const context = judgeAgentAssertions.mock.calls[0][0].context;
-    expect(context.tool_outputs.map((entry) => entry.tool)).toEqual(['save']);
-    expect(context.tool_outputs_omitted).toBeUndefined();
-    expect(JSON.stringify(context)).not.toContain('secret');
+    expect(judgeAgentAssertions.mock.calls[0][0].context).toBeUndefined();
   });
 
   it('keeps the whole output section within both character limits', async () => {

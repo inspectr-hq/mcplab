@@ -130,7 +130,6 @@ export interface EvalRule {
   server?: string;
   label?: string;
   prompt?: string;
-  context?: { tool_outputs?: string[] };
 }
 
 export interface CheckResult {

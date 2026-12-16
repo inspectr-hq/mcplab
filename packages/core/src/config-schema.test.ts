@@ -14,7 +14,7 @@ it('accepts evaluation configs without top-level agents or servers', () => {
   expect(validate({ scenarios: [] })).toBe(true);
 });
 
-it('accepts bounded tool output context and per-check tool selections', () => {
+it('accepts bounded scenario-wide tool output context', () => {
   expect(
     validate({
       scenarios: [
@@ -37,8 +37,7 @@ it('accepts bounded tool output context and per-check tool selections', () => {
             agent_assertions: [
               {
                 label: 'Reports saved identifier',
-                prompt: 'Does the answer report the identifier?',
-                context: { tool_outputs: ['save_item'] }
+                prompt: 'Does the answer report the identifier?'
               }
             ]
           }
@@ -46,6 +45,25 @@ it('accepts bounded tool output context and per-check tool selections', () => {
       ]
     })
   ).toBe(true);
+});
+
+it('rejects per-check tool output selection', () => {
+  expect(
+    validate({
+      scenarios: [
+        {
+          id: 'tool-output-check',
+          prompt: 'Save an item',
+          mcp_servers: [{ ref: 'workspace' }],
+          eval: {
+            agent_assertions: [
+              { label: 'Saved', prompt: 'Was it saved?', context: { tool_outputs: ['save_item'] } }
+            ]
+          }
+        }
+      ]
+    })
+  ).toBe(false);
 });
 
 const valid = [

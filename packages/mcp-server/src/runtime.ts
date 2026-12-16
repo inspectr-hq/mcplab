@@ -400,8 +400,7 @@ const ToolInputAssertionSchema = z
 const AgentAssertionSchema = z
   .object({
     label: z.string().describe('Stable name for the semantic check.'),
-    prompt: z.string().describe('Question the judge should answer about the scenario result.'),
-    context: z.object({ tool_outputs: z.array(z.string().min(1)) }).optional()
+    prompt: z.string().describe('Question the judge should answer about the scenario result.')
   })
   .describe('Semantic checks for requirements that are not reliably deterministic.');
 const AgentContextSchema = z

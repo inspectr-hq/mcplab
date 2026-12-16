@@ -567,14 +567,7 @@
                       "required": ["label", "prompt"],
                       "properties": {
                         "label": { "type": "string", "minLength": 1 },
-                        "prompt": { "type": "string", "minLength": 1 },
-                        "context": {
-                          "type": "object",
-                          "additionalProperties": false,
-                          "properties": {
-                            "tool_outputs": { "type": "array", "items": { "type": "string", "minLength": 1 } }
-                          }
-                        }
+                        "prompt": { "type": "string", "minLength": 1 }
                       }
                     }
                   },

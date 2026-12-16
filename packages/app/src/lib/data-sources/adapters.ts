@@ -326,8 +326,7 @@ function buildCoreEvalBlock(
         ? [
             {
               label: rule.label.trim(),
-              prompt: rule.prompt.trim(),
-              ...(rule.context ? { context: rule.context } : {})
+              prompt: rule.prompt.trim()
             }
           ]
         : []
@@ -574,8 +573,7 @@ export function fromCoreConfigYaml(record: WorkspaceConfigRecord): EvalConfig {
       evalRules.push({
         type: 'agent_check',
         label: assertion.label,
-        prompt: assertion.prompt,
-        ...(assertion.context ? { context: assertion.context } : {})
+        prompt: assertion.prompt
       });
     }
 

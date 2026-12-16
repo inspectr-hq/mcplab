@@ -1047,13 +1047,9 @@ function toCoreEvalRules(
       continue;
     }
     if (type === 'agent_check' && label && prompt) {
-      const context = (rule as { context?: unknown }).context;
       agentAssertions.push({
         label,
-        prompt,
-        ...(context && typeof context === 'object' && !Array.isArray(context)
-          ? { context: context as { tool_outputs?: string[] } }
-          : {})
+        prompt
       });
       continue;
     }
