@@ -127,8 +127,9 @@ export const WithToolOutputContext: Story = {
       }
     }
   },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
     await expect(canvas.getByLabelText('Include tool outputs')).toBeChecked();
+    await userEvent.click(canvas.getByText('Tool output settings'));
     await expect(canvas.getByRole('combobox', { name: 'Tool to include' })).toBeVisible();
     await expect(canvas.getByRole('combobox', { name: 'Tool to exclude' })).toBeVisible();
     await expect(canvas.getByText('save_item')).toBeVisible();

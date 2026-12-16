@@ -34,8 +34,14 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const AllToolsByDefault: Story = {
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
     await expect(canvas.getByLabelText('Include tool outputs')).toBeChecked();
+    await expect(canvas.getByText('Included tools: all used tools')).toBeVisible();
+    await expect(
+      canvas.getByText('Sends MCP tool results to the judge so it can verify what the tools returned.')
+    ).toBeVisible();
+    await expect(canvas.getByText('Tool output settings').closest('details')).not.toHaveAttribute('open');
+    await userEvent.click(canvas.getByText('Tool output settings'));
     await expect(canvas.getByText('All tools are included by default.')).toBeVisible();
   }
 };
@@ -49,10 +55,26 @@ export const SelectedTools: Story = {
       max_chars_total: 6000
     }
   },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
+    const preview =
+      'Included tools: save_item, whoami · Excluded tools: read_resource';
+    await expect(canvas.getByText(preview)).toBeVisible();
+    await userEvent.click(canvas.getByText('Tool output settings'));
     await expect(canvas.getByText('save_item')).toBeVisible();
     await expect(canvas.getByText('whoami')).toBeVisible();
     await expect(canvas.getByText('read_resource')).toBeVisible();
+    await userEvent.click(canvas.getByText('Tool output settings'));
+    await expect(canvas.getByText('save_item')).not.toBeVisible();
+    await expect(canvas.getByText(preview)).toBeVisible();
+    await userEvent.click(canvas.getByText('Tool output settings'));
+    await expect(canvas.getByText('save_item')).toBeVisible();
+  }
+};
+
+export const ExcludedToolsOnly: Story = {
+  args: { config: { exclude_tools: ['read_resource', 'whoami'] } },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Included tools: all used tools · Excluded tools: read_resource, whoami')).toBeVisible();
   }
 };
 
@@ -63,7 +85,8 @@ export const WideLayout: Story = {
       <EditableToolOutputs {...args} />
     </div>
   ),
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByText('Tool output settings'));
     await expect(canvas.getByRole('combobox', { name: 'Tool to include' })).toBeVisible();
     await expect(canvas.getByRole('combobox', { name: 'Tool to exclude' })).toBeVisible();
   }
@@ -75,6 +98,7 @@ export const AddSeveralTools: Story = {
   },
   render: (args) => <EditableToolOutputs {...args} />,
   play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getByText('Tool output settings'));
     const input = canvas.getByLabelText('Tool to include');
     await userEvent.type(input, 'save_item{Enter}');
     await userEvent.type(input, 'whoami{Enter}');
@@ -90,6 +114,7 @@ export const AddSeveralTools: Story = {
 export const SelectAndRemoveTools: Story = {
   render: (args) => <EditableToolOutputs {...args} />,
   play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getByText('Tool output settings'));
     const include = canvas.getByRole('combobox', { name: 'Tool to include' });
     await userEvent.type(include, 'save');
     await expect(include).toHaveAttribute('aria-expanded', 'true');
@@ -127,8 +152,9 @@ export const Disabled: Story = {
 
 export const ReadOnly: Story = {
   args: { disabled: true, config: { tools: ['save_item'] } },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
     await expect(canvas.getByLabelText('Include tool outputs')).toBeDisabled();
+    await userEvent.click(canvas.getByText('Tool output settings'));
     await expect(canvas.queryByLabelText('Tool to include')).toBeNull();
     await expect(canvas.getByText('save_item')).toBeVisible();
   }
