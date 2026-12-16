@@ -85,7 +85,8 @@ export function ToolOutputsEditor({
                   label="Per output character limit"
                   min={1}
                   value={
-                    config?.max_chars_per_output ?? DEFAULT_AGENT_TOOL_OUTPUT_LIMITS.maxCharsPerOutput
+                    config?.max_chars_per_output ??
+                    DEFAULT_AGENT_TOOL_OUTPUT_LIMITS.maxCharsPerOutput
                   }
                   disabled={disabled}
                   onChange={(value) => updateConfig({ max_chars_per_output: value })}
@@ -137,10 +138,9 @@ export function ToolOutputsEditor({
 function toolOutputSummary(config: AgentContext['tool_outputs']): string {
   const included = config?.tools?.join(', ') || 'all used tools';
   const excluded = config?.exclude_tools?.join(', ');
-  return [
-    `Included tools: ${included}`,
-    ...(excluded ? [`Excluded tools: ${excluded}`] : [])
-  ].join(' · ');
+  return [`Included tools: ${included}`, ...(excluded ? [`Excluded tools: ${excluded}`] : [])].join(
+    ' · '
+  );
 }
 
 function ToolNameList({

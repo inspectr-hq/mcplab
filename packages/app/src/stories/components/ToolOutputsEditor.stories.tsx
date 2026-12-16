@@ -38,9 +38,13 @@ export const AllToolsByDefault: Story = {
     await expect(canvas.getByLabelText('Include tool outputs')).toBeChecked();
     await expect(canvas.getByText('Included tools: all used tools')).toBeVisible();
     await expect(
-      canvas.getByText('Sends MCP tool results to the judge so it can verify what the tools returned.')
+      canvas.getByText(
+        'Sends MCP tool results to the judge so it can verify what the tools returned.'
+      )
     ).toBeVisible();
-    await expect(canvas.getByText('Tool output settings').closest('details')).not.toHaveAttribute('open');
+    await expect(canvas.getByText('Tool output settings').closest('details')).not.toHaveAttribute(
+      'open'
+    );
     await userEvent.click(canvas.getByText('Tool output settings'));
     await expect(canvas.getByText('All tools are included by default.')).toBeVisible();
   }
@@ -56,8 +60,7 @@ export const SelectedTools: Story = {
     }
   },
   play: async ({ canvas, userEvent }) => {
-    const preview =
-      'Included tools: save_item, whoami · Excluded tools: read_resource';
+    const preview = 'Included tools: save_item, whoami · Excluded tools: read_resource';
     await expect(canvas.getByText(preview)).toBeVisible();
     await userEvent.click(canvas.getByText('Tool output settings'));
     await expect(canvas.getByText('save_item')).toBeVisible();
@@ -74,7 +77,9 @@ export const SelectedTools: Story = {
 export const ExcludedToolsOnly: Story = {
   args: { config: { exclude_tools: ['read_resource', 'whoami'] } },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText('Included tools: all used tools · Excluded tools: read_resource, whoami')).toBeVisible();
+    await expect(
+      canvas.getByText('Included tools: all used tools · Excluded tools: read_resource, whoami')
+    ).toBeVisible();
   }
 };
 
