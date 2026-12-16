@@ -419,7 +419,7 @@ const AgentContextSchema = z
       .optional()
       .describe('Include raw MCP tool arguments in judge context.'),
     include_tool_outputs: z.boolean().optional(),
-    tool_outputs: z
+    tool_output_options: z
       .object({
         tools: z.array(z.string().min(1)).optional(),
         exclude_tools: z.array(z.string().min(1)).optional(),

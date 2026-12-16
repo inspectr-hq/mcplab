@@ -806,7 +806,7 @@ describe('evaluateScenarioWithAgentChecks', () => {
         agent_assertions: [{ label: 'Check', prompt: 'Check result.' }],
         agent_context: {
           include_tool_outputs: true,
-          tool_outputs: { tools: ['save'], max_chars_per_output: 10 }
+          tool_output_options: { tools: ['save'], max_chars_per_output: 10 }
         }
       },
       {
@@ -833,7 +833,7 @@ describe('evaluateScenarioWithAgentChecks', () => {
         agent_assertions: [{ label: 'Check', prompt: 'Check result.' }],
         agent_context: {
           include_tool_outputs: true,
-          tool_outputs: { exclude_tools: ['read'] }
+          tool_output_options: { exclude_tools: ['read'] }
         }
       },
       {
@@ -860,7 +860,7 @@ describe('evaluateScenarioWithAgentChecks', () => {
         agent_assertions: [{ label: 'Check', prompt: 'Check result.' }],
         agent_context: {
           include_tool_outputs: true,
-          tool_outputs: { max_chars_total: 160, max_chars_per_output: 100 }
+          tool_output_options: { max_chars_total: 160, max_chars_per_output: 100 }
         }
       },
       {
@@ -888,7 +888,7 @@ describe('evaluateScenarioWithAgentChecks', () => {
         agent_assertions: [
           { label: 'Check', prompt: 'Check save.', context: { tool_outputs: ['save'] } }
         ],
-        agent_context: { tool_outputs: { max_chars_total: 256 } }
+        agent_context: { tool_output_options: { max_chars_total: 256 } }
       },
       {
         judgeAgentAssertions,
@@ -915,7 +915,7 @@ describe('evaluateScenarioWithAgentChecks', () => {
         ['save'],
         {
           agent_assertions: [{ label: 'Check', prompt: 'Check result.' }],
-          agent_context: { include_tool_outputs: true, tool_outputs: limits }
+          agent_context: { include_tool_outputs: true, tool_output_options: limits }
         },
         {
           judgeAgentAssertions,

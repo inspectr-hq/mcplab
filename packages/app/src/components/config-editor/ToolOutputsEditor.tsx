@@ -22,7 +22,7 @@ export function ToolOutputsEditor({
 }: {
   id: string;
   enabled: boolean;
-  config?: AgentContext['tool_outputs'];
+  config?: AgentContext['tool_output_options'];
   disabled?: boolean;
   toolSuggestions: ToolSuggestions;
   onChange: (patch: Partial<AgentContext>) => void;
@@ -30,8 +30,8 @@ export function ToolOutputsEditor({
   const [expanded, setExpanded] = useState(false);
   const summary = toolOutputSummary(config);
   const settingsId = `judge-ctx-output-settings-${id}`;
-  const updateConfig = (patch: NonNullable<AgentContext['tool_outputs']>) => {
-    onChange({ tool_outputs: { ...config, ...patch } });
+  const updateConfig = (patch: NonNullable<AgentContext['tool_output_options']>) => {
+    onChange({ tool_output_options: { ...config, ...patch } });
   };
   return (
     <div className="flex items-start gap-2">
@@ -135,7 +135,7 @@ export function ToolOutputsEditor({
   );
 }
 
-function toolOutputSummary(config: AgentContext['tool_outputs']): string {
+function toolOutputSummary(config: AgentContext['tool_output_options']): string {
   const included = config?.tools?.join(', ') || 'all used tools';
   const excluded = config?.exclude_tools?.join(', ');
   return [`Included tools: ${included}`, ...(excluded ? [`Excluded tools: ${excluded}`] : [])].join(

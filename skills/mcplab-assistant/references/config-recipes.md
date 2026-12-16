@@ -83,7 +83,7 @@ Source of truth: `config-schema.json`.
 - Tool-input assertions target raw MCP tool names and pass when any matching call satisfies the rule.
 - `contains` and `regex` inspect the serialized tool arguments; `contains` is case-insensitive.
 - `jsonpath` checks a path in structured arguments; omit `equals` for existence.
-- `agent_assertions` use `{ label, prompt }` for Judge checks. `agent_context` can include `include_prompt`, `include_tool_sequence`, and `include_tool_inputs`. Opt into bounded results with `include_tool_outputs: true`; `tool_outputs.tools` optionally allowlists names and `exclude_tools` optionally omits names. An empty tool list includes all tools. Individual checks may request their own output names through `context.tool_outputs`.
+- `agent_assertions` use `{ label, prompt }` for Judge checks. `agent_context` can include `include_prompt`, `include_tool_sequence`, and `include_tool_inputs`. Opt into bounded results with `include_tool_outputs: true`; `tool_output_options.tools` optionally allowlists names and `exclude_tools` optionally omits names. An empty tool list includes all tools. Individual checks may request their own output names through `context.tool_outputs`.
 
 ### `extract`
 

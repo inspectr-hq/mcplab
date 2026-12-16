@@ -298,7 +298,6 @@ function ScenarioCard({
   const [newRuleEquals, setNewRuleEquals] = useState('');
   const [newRuleLabel, setNewRuleLabel] = useState('');
   const [newRulePrompt, setNewRulePrompt] = useState('');
-  const [newRuleOutputTools, setNewRuleOutputTools] = useState('');
   const [newToolSequenceValue, setNewToolSequenceValue] = useState('');
   const [toolSequenceDraft, setToolSequenceDraft] = useState<string[]>([]);
   const [toolSequenceEditorOpen, setToolSequenceEditorOpen] = useState(false);
@@ -460,21 +459,11 @@ function ScenarioCard({
       const label = newRuleLabel.trim();
       const prompt = newRulePrompt.trim();
       const nextRules = [...scenario.evalRules];
-      const selectedOutputTools = [
-        ...new Set(
-          newRuleOutputTools
-            .split('\n')
-            .map((name) => name.trim())
-            .filter(Boolean)
-        )
-      ];
       const nextRule = {
         type: 'agent_check',
         label,
         prompt,
-        ...(selectedOutputTools.length > 0
-          ? { context: { tool_outputs: selectedOutputTools } }
-          : {})
+        ...(agentCheckEditingRule?.context ? { context: agentCheckEditingRule.context } : {})
       } as const;
       const editingIndex = findRuleIndex(agentCheckEditingRule);
       if (editingIndex >= 0) nextRules[editingIndex] = nextRule;
@@ -482,7 +471,6 @@ function ScenarioCard({
       onUpdate({ evalRules: nextRules });
       setNewRuleLabel('');
       setNewRulePrompt('');
-      setNewRuleOutputTools('');
       setAgentCheckEditingRule(null);
       setAgentCheckEditorOpen(false);
       setNewRuleType('required_tool');
@@ -1485,9 +1473,6 @@ function ScenarioCard({
                                         setAgentCheckEditingRule(rule);
                                         setNewRuleLabel(rule.label ?? '');
                                         setNewRulePrompt(rule.prompt ?? '');
-                                        setNewRuleOutputTools(
-                                          rule.context?.tool_outputs?.join('\n') ?? ''
-                                        );
                                         setAgentCheckEditorOpen(true);
                                         return;
                                       }
@@ -1555,17 +1540,6 @@ function ScenarioCard({
                               placeholder="Judge prompt. Example: Confirm the answer includes a valid earliest and latest timestamp range, and that neither is 'Not available'."
                               className="min-h-[64px] text-xs"
                             />
-                            <div className="space-y-1">
-                              <Label className="text-xs">
-                                Tool outputs for this check, optional
-                              </Label>
-                              <Textarea
-                                value={newRuleOutputTools}
-                                onChange={(event) => setNewRuleOutputTools(event.target.value)}
-                                placeholder="Leave blank to use scenario-wide tool outputs"
-                                className="min-h-[48px] text-xs"
-                              />
-                            </div>
                           </div>
                         ) : (
                           <div className="flex items-start gap-2">
@@ -2063,7 +2037,7 @@ function ScenarioCard({
                   <ToolOutputsEditor
                     id={scenario.id}
                     enabled={scenario.agentContext?.include_tool_outputs ?? false}
-                    config={scenario.agentContext?.tool_outputs}
+                    config={scenario.agentContext?.tool_output_options}
                     disabled={readOnly}
                     toolSuggestions={toolSuggestions}
                     onChange={(patch) =>

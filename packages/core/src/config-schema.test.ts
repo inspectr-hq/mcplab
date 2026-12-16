@@ -25,7 +25,7 @@ it('accepts bounded tool output context and per-check tool selections', () => {
           eval: {
             agent_context: {
               include_tool_outputs: true,
-              tool_outputs: {
+              tool_output_options: {
                 tools: ['save_item'],
                 exclude_tools: ['read_resource'],
                 prefer: 'structured',

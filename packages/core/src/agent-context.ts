@@ -20,37 +20,39 @@ export function validateAgentContext(value: unknown): AgentContext {
       throw new Error(`agent_context.${field} must be a boolean.`);
     }
   }
-  const outputs = context.tool_outputs;
+  const outputs = context.tool_output_options;
   if (outputs === undefined) return value as AgentContext;
   if (!outputs || typeof outputs !== 'object' || Array.isArray(outputs)) {
-    throw new Error('agent_context.tool_outputs must be an object.');
+    throw new Error('agent_context.tool_output_options must be an object.');
   }
   const config = outputs as Record<string, unknown>;
   for (const field of ['tools', 'exclude_tools']) {
     const names = config[field];
     if (names === undefined) continue;
     if (!Array.isArray(names) || names.some((name) => typeof name !== 'string' || !name.trim())) {
-      throw new Error(`agent_context.tool_outputs.${field} must contain non-empty tool names.`);
+      throw new Error(
+        `agent_context.tool_output_options.${field} must contain non-empty tool names.`
+      );
     }
     if (new Set(names).size !== names.length) {
-      throw new Error(`agent_context.tool_outputs.${field} must contain unique tool names.`);
+      throw new Error(`agent_context.tool_output_options.${field} must contain unique tool names.`);
     }
   }
   for (const field of ['max_chars_per_output', 'max_chars_total']) {
     const limit = config[field];
     if (limit !== undefined && (!Number.isInteger(limit) || (limit as number) < 1)) {
-      throw new Error(`agent_context.tool_outputs.${field} must be a positive integer.`);
+      throw new Error(`agent_context.tool_output_options.${field} must be a positive integer.`);
     }
   }
   if (config.prefer !== undefined && config.prefer !== 'structured' && config.prefer !== 'text') {
-    throw new Error('agent_context.tool_outputs.prefer must be structured or text.');
+    throw new Error('agent_context.tool_output_options.prefer must be structured or text.');
   }
   if (
     config.include_errors !== undefined &&
     !['always', 'if_space', 'never'].includes(String(config.include_errors))
   ) {
     throw new Error(
-      'agent_context.tool_outputs.include_errors must be always, if_space, or never.'
+      'agent_context.tool_output_options.include_errors must be always, if_space, or never.'
     );
   }
   return value as AgentContext;

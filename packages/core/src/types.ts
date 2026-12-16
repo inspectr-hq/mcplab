@@ -665,7 +665,7 @@ export interface AgentContext {
   include_tool_sequence?: boolean;
   include_tool_inputs?: boolean;
   include_tool_outputs?: boolean;
-  tool_outputs?: {
+  tool_output_options?: {
     tools?: string[];
     exclude_tools?: string[];
     max_chars_per_output?: number;

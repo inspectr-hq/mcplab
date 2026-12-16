@@ -1006,7 +1006,8 @@ describe('ScenarioForm checks editor', () => {
               {
                 type: 'agent_check',
                 label: 'Logical range',
-                prompt: 'Confirm the answer includes a valid logical time range.'
+                prompt: 'Confirm the answer includes a valid logical time range.',
+                context: { tool_outputs: ['save_item'] }
               }
             ]
           }
@@ -1018,6 +1019,9 @@ describe('ScenarioForm checks editor', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit check 1' }));
+    expect(
+      screen.queryByLabelText('Tool outputs for this check, optional')
+    ).not.toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText('Prompt name'), {
       target: { value: 'Time range' }
     });
@@ -1037,7 +1041,8 @@ describe('ScenarioForm checks editor', () => {
       {
         type: 'agent_check',
         label: 'Time range',
-        prompt: 'Confirm the answer includes a valid earliest and latest time range.'
+        prompt: 'Confirm the answer includes a valid earliest and latest time range.',
+        context: { tool_outputs: ['save_item'] }
       }
     ]);
   });

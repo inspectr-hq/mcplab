@@ -602,7 +602,7 @@
                       "include_tool_sequence": { "type": "boolean" },
                       "include_tool_inputs": { "type": "boolean" },
                       "include_tool_outputs": { "type": "boolean" },
-                      "tool_outputs": {
+                      "tool_output_options": {
                         "type": "object",
                         "additionalProperties": false,
                         "properties": {

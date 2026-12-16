@@ -123,7 +123,7 @@ export const WithToolOutputContext: Story = {
       ],
       agentContext: {
         include_tool_outputs: true,
-        tool_outputs: { tools: ['save_item', 'whoami'] }
+        tool_output_options: { tools: ['save_item', 'whoami'] }
       }
     }
   },
@@ -158,6 +158,16 @@ export const AddRequiredSkill: Story = {
       })
     ]);
     await expect(canvas.getByText('Required Skill')).toBeVisible();
+  }
+};
+
+export const JudgeCheckUsesScenarioSettings: Story = {
+  args: { scenario: { ...triageScenario, evalRules: [] } },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getAllByRole('combobox')[1]);
+    await userEvent.click(await canvas.findByRole('option', { name: 'Judge Agent' }));
+    await expect(canvas.queryByLabelText('Tool outputs for this check, optional')).toBeNull();
+    await expect(canvas.getByPlaceholderText(/Judge prompt/)).toBeVisible();
   }
 };
 

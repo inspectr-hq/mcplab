@@ -424,7 +424,7 @@ run_defaults:
   - `include_prompt`: sends the original scenario prompt to the judge
   - `include_tool_sequence`: sends the list of tool names called during the run
   - `include_tool_inputs`: sends called tool names and arguments to the judge
-  - `include_tool_outputs`: sends bounded results from the tools listed under `tool_outputs.tools` (defaults off; each result is capped at 4,000 characters and the context at 30,000)
+  - `include_tool_outputs`: sends bounded results from the tools listed under `tool_output_options.tools` (defaults off; each result is capped at 4,000 characters and the context at 30,000)
   - Tool inputs and outputs are enabled independently. Selecting output tools does not send their arguments.
   - When output evidence is clipped, missing, or over budget, the Decision Engine is skipped for that batch and the conversational judge handles it so it can return an inconclusive verdict.
 

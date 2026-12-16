@@ -346,7 +346,9 @@ function buildCoreEvalBlock(
     ...(agentContext?.include_tool_sequence ? { include_tool_sequence: true } : {}),
     ...(agentContext?.include_tool_inputs ? { include_tool_inputs: true } : {}),
     ...(agentContext?.include_tool_outputs ? { include_tool_outputs: true } : {}),
-    ...(agentContext?.tool_outputs ? { tool_outputs: agentContext.tool_outputs } : {})
+    ...(agentContext?.tool_output_options
+      ? { tool_output_options: agentContext.tool_output_options }
+      : {})
   };
   const hasAgentContext = Object.keys(agent_context).length > 0;
   const resourceConstraints = resourceConstraintsFromRuleEntries(evalRules);
@@ -583,13 +585,13 @@ export function fromCoreConfigYaml(record: WorkspaceConfigRecord): EvalConfig {
         scenario.eval.agent_context.include_tool_sequence ||
         scenario.eval.agent_context.include_tool_inputs ||
         scenario.eval.agent_context.include_tool_outputs ||
-        scenario.eval.agent_context.tool_outputs)
+        scenario.eval.agent_context.tool_output_options)
         ? {
             include_prompt: scenario.eval.agent_context.include_prompt,
             include_tool_sequence: scenario.eval.agent_context.include_tool_sequence,
             include_tool_inputs: scenario.eval.agent_context.include_tool_inputs,
             include_tool_outputs: scenario.eval.agent_context.include_tool_outputs,
-            tool_outputs: scenario.eval.agent_context.tool_outputs
+            tool_output_options: scenario.eval.agent_context.tool_output_options
           }
         : undefined;
     const mappedScenario: EvalConfig['scenarios'][number] = {

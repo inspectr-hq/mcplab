@@ -18,7 +18,7 @@ function EditableToolOutputs(args: ComponentProps<typeof ToolOutputsEditor>) {
       {...args}
       config={config}
       onChange={(patch) => {
-        setConfig(patch.tool_outputs);
+        setConfig(patch.tool_output_options);
         args.onChange(patch);
       }}
     />
@@ -111,7 +111,7 @@ export const AddSeveralTools: Story = {
     await expect(canvas.getByText('whoami')).toBeVisible();
     await expect(canvas.queryByText('save_itemwhoami')).toBeNull();
     await expect(args.onChange).toHaveBeenLastCalledWith({
-      tool_outputs: { tools: ['save_item', 'whoami'] }
+      tool_output_options: { tools: ['save_item', 'whoami'] }
     });
   }
 };
@@ -134,7 +134,7 @@ export const SelectAndRemoveTools: Story = {
     await userEvent.keyboard('{ArrowDown}{Enter}{Enter}');
     await expect(canvas.getByText('read_resource')).toBeVisible();
     await expect(args.onChange).toHaveBeenLastCalledWith({
-      tool_outputs: { tools: ['save_item'], exclude_tools: ['read_resource'] }
+      tool_output_options: { tools: ['save_item'], exclude_tools: ['read_resource'] }
     });
 
     await userEvent.click(
@@ -142,7 +142,7 @@ export const SelectAndRemoveTools: Story = {
     );
     await expect(canvas.getByText('All tools are included by default.')).toBeVisible();
     await expect(args.onChange).toHaveBeenLastCalledWith({
-      tool_outputs: { tools: [], exclude_tools: ['read_resource'] }
+      tool_output_options: { tools: [], exclude_tools: ['read_resource'] }
     });
   }
 };

@@ -313,7 +313,7 @@ function buildToolOutputContext(
   cfg: NonNullable<EvalRules['agent_context']>,
   selection: { scenarioWide: boolean; perCheckTools: Set<string> }
 ) {
-  const config = cfg.tool_outputs ?? {};
+  const config = cfg.tool_output_options ?? {};
   const allowlist = config.tools?.length ? new Set(config.tools) : undefined;
   const denylist = new Set(config.exclude_tools ?? []);
   const perOutputLimit =
