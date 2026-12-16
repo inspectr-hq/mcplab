@@ -45,6 +45,7 @@ This updates `package.json` versions and `CHANGELOG.md` files, then removes the 
 Before publishing, make sure everything passes:
 
 ```bash
+npm audit fix
 npm run test
 npm run build
 npm run validate:configs
