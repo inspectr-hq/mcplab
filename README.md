@@ -373,6 +373,9 @@ scenarios:
     agent_context:
       include_prompt: true           # send the scenario prompt to the judge
       include_tool_sequence: true    # send the list of tools called
+      include_tool_outputs: true     # send what the tools returned (bounded)
+      tool_output_options:
+        tools: [search_items]        # only these tools' results; omit for all tools
 
     # Extract metrics
     extract:
@@ -424,7 +427,15 @@ run_defaults:
   - `include_prompt`: sends the original scenario prompt to the judge
   - `include_tool_sequence`: sends the list of tool names called during the run
   - `include_tool_inputs`: sends called tool names and arguments to the judge
-  - `include_tool_outputs`: sends bounded results from the tools listed under `tool_output_options.tools` (defaults off; each result is capped at 4,000 characters and the context at 30,000)
+  - `include_tool_outputs`: sends the results of called tools, so checks can verify ids, errors or paging (defaults off)
+  - `tool_output_options`: selects and bounds those results
+    - `tools`: allowlist of tool names; empty or omitted means all tools
+    - `exclude_tools`: tools whose results are never sent, such as long documentation reads
+    - `max_chars_per_output`: cut each result to this length and mark it truncated (default 4,000)
+    - `max_chars_total`: budget for everything sent for tool outputs, at least 50 (default 30,000); results that do not fit are listed as omitted
+    - `prefer`: `structured` (default) or `text` content; falls back to the other format when empty
+    - `include_errors`: `always` (default, errors are kept first), `if_space` or `never`
+  - The context is shared by every Judge check in the scenario, so each check sees the same selected outputs.
   - Tool inputs and outputs are enabled independently. Selecting output tools does not send their arguments.
   - When output evidence is clipped, missing, or over budget, the Decision Engine is skipped for that batch and the conversational judge handles it so it can return an inconclusive verdict.
 

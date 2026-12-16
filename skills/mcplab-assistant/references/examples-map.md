@@ -25,6 +25,9 @@ Map user goals to reliable starting points.
 - "I need to verify how an MCP tool was called."
   Prefer `tool_input_contains`, `tool_input_regex`, or `tool_input_jsonpath` for deterministic requirements. Use `agent_check` with `agent_context.include_tool_inputs: true` when interpreting the arguments is semantic.
 
+- "I need to verify what an MCP tool returned, or that the answer reports it faithfully."
+  Prefer `tool_output_assertions` when the expected value is fixed. Use `agent_check` with `agent_context.include_tool_outputs: true` and a short `tool_output_options.tools` allowlist when the check compares results with the answer or with later calls, such as "the delete used the id the save returned" or "the answer does not claim success when the save returned an error".
+
 - "I need to check that the agent used a skill or read a document."
   Use `skill_constraints.required_skills` with the exact `SKILL.md` URI and `resource_constraints.required_resources` for supporting files or plain resources; see "Resource and Skill Read Checks" in `SKILL.md` and the `eval` section of `references/config-recipes.md`. Pair them with tool or response checks for the outcome.
 

@@ -152,6 +152,10 @@ When the request is about analyzing results, the assistant must:
 - `include_prompt`: pass the scenario prompt to the Judge.
 - `include_tool_sequence`: pass called MCP tool names.
 - `include_tool_inputs`: pass called MCP tool names and their arguments.
+- `include_tool_outputs`: pass the results of called tools, so a check can verify what a tool returned (saved ids, errors, `has_more`). Use it for checks like "the answer reports what the tool returned" or "the delete used the id the save returned". Off by default.
+  - Tune it with `tool_output_options`: `tools` (allowlist, empty means all), `exclude_tools` (for example long documentation reads), `max_chars_per_output` (default 4000), `max_chars_total` (default 30000, minimum 50), `prefer` (`structured` or `text`) and `include_errors` (`always`, `if_space` or `never`).
+  - Prefer a short allowlist of write and identity tools. If results are cut, omitted or unavailable, the Judge returns an inconclusive verdict and the check is `not_evaluated` instead of failing.
+  - Use `tool_output_assertions` instead when the expected value is known in advance.
   These context fields are shared across all Judge checks and sent in the batched Judge request.
 
 11. Validate references and shape against `config-schema.json`; also verify `agent_assertions` and `agent_context` against the current core types and website reference because older schema copies may not list these newer fields.

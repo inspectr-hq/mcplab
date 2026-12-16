@@ -83,7 +83,7 @@ Source of truth: `config-schema.json`.
 - Tool-input assertions target raw MCP tool names and pass when any matching call satisfies the rule.
 - `contains` and `regex` inspect the serialized tool arguments; `contains` is case-insensitive.
 - `jsonpath` checks a path in structured arguments; omit `equals` for existence.
-- `agent_assertions` use `{ label, prompt }` for Judge checks. `agent_context` can include `include_prompt`, `include_tool_sequence`, and `include_tool_inputs`. Opt into bounded results with `include_tool_outputs: true`; `tool_output_options.tools` optionally allowlists names and `exclude_tools` optionally omits names. An empty tool list includes all tools.
+- `agent_assertions` use `{ label, prompt }` for Judge checks. `agent_context` can include `include_prompt`, `include_tool_sequence`, and `include_tool_inputs`. Opt into bounded tool results with `include_tool_outputs: true` and tune them with `tool_output_options`: `tools` (allowlist, empty means all), `exclude_tools`, `max_chars_per_output` (default 4000), `max_chars_total` (default 30000, minimum 50), `prefer` (`structured` or `text`) and `include_errors` (`always`, `if_space` or `never`). Results that are cut, omitted or unavailable make the Judge return an inconclusive verdict, recorded as `not_evaluated`. Use `tool_output_assertions` instead when the expected value is fixed.
 
 ### `extract`
 
@@ -170,9 +170,13 @@ scenarios:
         include_prompt: true
         include_tool_sequence: true
         include_tool_inputs: true
+        include_tool_outputs: true
+        tool_output_options:
+          tools: [search_orders]
+          max_chars_per_output: 2000
       agent_assertions:
         - label: Complete answer
-          prompt: Confirm that the final answer addresses the request and uses the requested item.
+          prompt: Confirm that the final answer addresses the request and reports the order ids that search_orders returned.
       resource_constraints:
         required_resources: ["docs://orders/search-guide.md"]
         forbidden_resources: [{ uri: "docs://orders/internal.md", server: orders-api }]

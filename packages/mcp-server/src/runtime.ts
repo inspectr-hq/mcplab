@@ -417,17 +417,55 @@ const AgentContextSchema = z
       .boolean()
       .optional()
       .describe('Include raw MCP tool arguments in judge context.'),
-    include_tool_outputs: z.boolean().optional(),
+    include_tool_outputs: z
+      .boolean()
+      .optional()
+      .describe(
+        'Include the results of called MCP tools in judge context, so checks can verify what a tool returned (ids, errors, has_more). Off by default; results are cut to the limits in tool_output_options and the judge returns inconclusive when needed output was cut or missing.'
+      ),
     tool_output_options: z
       .object({
-        tools: z.array(z.string().min(1)).optional(),
-        exclude_tools: z.array(z.string().min(1)).optional(),
-        max_chars_per_output: z.number().int().positive().optional(),
-        max_chars_total: z.number().int().min(50).optional(),
-        prefer: z.enum(['structured', 'text']).optional(),
-        include_errors: z.enum(['always', 'if_space', 'never']).optional()
+        tools: z
+          .array(z.string().min(1))
+          .optional()
+          .describe(
+            'Allowlist of tool names whose results are sent. Omit or leave empty for all tools.'
+          ),
+        exclude_tools: z
+          .array(z.string().min(1))
+          .optional()
+          .describe(
+            'Tool names whose results are never sent, such as tools that read long documents.'
+          ),
+        max_chars_per_output: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe('Cut each result to this many characters, marked as truncated. Default 4000.'),
+        max_chars_total: z
+          .number()
+          .int()
+          .min(50)
+          .optional()
+          .describe(
+            'Budget for everything sent for tool outputs, at least 50. Results that do not fit are listed as omitted. Default 30000.'
+          ),
+        prefer: z
+          .enum(['structured', 'text'])
+          .optional()
+          .describe(
+            'Result format to send: structuredContent (default) or text content. Falls back to the other when empty.'
+          ),
+        include_errors: z
+          .enum(['always', 'if_space', 'never'])
+          .optional()
+          .describe(
+            'always (default): error results are kept first; if_space: kept in call order; never: dropped.'
+          )
       })
       .optional()
+      .describe('Selection and size limits for include_tool_outputs.')
   })
   .superRefine((context, refinement) => {
     try {
