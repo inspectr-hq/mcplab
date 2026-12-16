@@ -602,7 +602,7 @@
                           "tools": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
                           "exclude_tools": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
                           "max_chars_per_output": { "type": "integer", "minimum": 1 },
-                          "max_chars_total": { "type": "integer", "minimum": 19 },
+                          "max_chars_total": { "type": "integer", "minimum": 50 },
                           "prefer": { "enum": ["structured", "text"] },
                           "include_errors": { "enum": ["always", "if_space", "never"] }
                         }

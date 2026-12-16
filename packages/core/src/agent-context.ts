@@ -3,8 +3,11 @@ import type { AgentContext } from './types.js';
 export const DEFAULT_AGENT_TOOL_OUTPUT_LIMITS = {
   maxCharsPerOutput: 4000,
   maxCharsTotal: 30000,
-  /** Size of an empty output section, `{"tool_outputs":[]}`: no smaller total can be enforced. */
-  minCharsTotal: 19
+  /**
+   * Size of the smallest output section, `{"tool_outputs":[],"tool_outputs_incomplete":true}`.
+   * The total limit covers the whole section, so no smaller total can be enforced.
+   */
+  minCharsTotal: 50
 } as const;
 
 export function validateAgentContext(value: unknown): AgentContext {

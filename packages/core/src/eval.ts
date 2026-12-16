@@ -345,16 +345,18 @@ function buildToolOutputContext(
   );
   const kept: typeof prioritized = [];
   const omittedCalls: number[] = [];
-  for (const entry of prioritized) {
-    if (JSON.stringify(kept.concat(entry)).length <= totalLimit) kept.push(entry);
-    else omittedCalls.push(entry.index);
-  }
-  // The omitted-call list is part of what is sent, so it has to fit the budget too.
+  // The limit covers everything sent for tool outputs: the entries, the omitted-call list and the
+  // incomplete flag. The flag is always reserved, since it is set whenever anything is cut.
   const sectionSize = () =>
     JSON.stringify({
       tool_outputs: kept,
-      ...(omittedCalls.length ? { tool_outputs_omitted: omittedCalls } : {})
+      ...(omittedCalls.length ? { tool_outputs_omitted: omittedCalls } : {}),
+      tool_outputs_incomplete: true
     }).length;
+  for (const entry of prioritized) {
+    kept.push(entry);
+    if (sectionSize() > totalLimit) omittedCalls.push(kept.pop()!.index);
+  }
   while (kept.length > 0 && sectionSize() > totalLimit) omittedCalls.push(kept.pop()!.index);
   let omittedListCut = false;
   omittedCalls.sort((a, b) => a - b);

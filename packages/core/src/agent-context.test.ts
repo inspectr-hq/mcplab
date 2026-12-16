@@ -4,7 +4,7 @@ import { DEFAULT_AGENT_TOOL_OUTPUT_LIMITS, validateAgentContext } from './agent-
 describe('validateAgentContext total limit', () => {
   it('matches the size of an empty output section', () => {
     expect(DEFAULT_AGENT_TOOL_OUTPUT_LIMITS.minCharsTotal).toBe(
-      JSON.stringify({ tool_outputs: [] }).length
+      JSON.stringify({ tool_outputs: [], tool_outputs_incomplete: true }).length
     );
   });
 

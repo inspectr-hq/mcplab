@@ -1,3 +1,4 @@
+import { DEFAULT_AGENT_TOOL_OUTPUT_LIMITS } from './agent-context.js';
 import { describe, it, expect, vi } from 'vitest';
 import { createAbortError } from './abort.js';
 import {
@@ -923,12 +924,20 @@ describe('evaluateScenarioWithAgentChecks', () => {
     const perOutput = await run({ max_chars_per_output: 10 });
     expect(perOutput.tool_outputs.every((entry) => entry.output.length <= 10)).toBe(true);
     const total = await run({ max_chars_total: 128 });
-    const section = JSON.stringify({
-      tool_outputs: total.tool_outputs,
-      ...(total.tool_outputs_omitted ? { tool_outputs_omitted: total.tool_outputs_omitted } : {})
-    });
-    expect(section.length).toBeLessThanOrEqual(128);
+    const sectionLength = (context: Record<string, unknown>) =>
+      JSON.stringify({
+        tool_outputs: context.tool_outputs,
+        tool_outputs_omitted: context.tool_outputs_omitted,
+        tool_outputs_incomplete: context.tool_outputs_incomplete
+      }).length;
+    expect(sectionLength(total)).toBeLessThanOrEqual(128);
     expect(total.tool_outputs_incomplete).toBe(true);
+    const smallest = await run({
+      max_chars_total: DEFAULT_AGENT_TOOL_OUTPUT_LIMITS.minCharsTotal
+    });
+    expect(sectionLength(smallest)).toBeLessThanOrEqual(
+      DEFAULT_AGENT_TOOL_OUTPUT_LIMITS.minCharsTotal
+    );
   });
 
   describe('judge-visible tool output extraction', () => {
