@@ -94,7 +94,7 @@ export function ToolOutputsEditor({
                 <CharacterLimit
                   id={`judge-ctx-total-${id}`}
                   label="Total character limit"
-                  min={1}
+                  min={DEFAULT_AGENT_TOOL_OUTPUT_LIMITS.minCharsTotal}
                   value={config?.max_chars_total ?? DEFAULT_AGENT_TOOL_OUTPUT_LIMITS.maxCharsTotal}
                   disabled={disabled}
                   onChange={(value) => updateConfig({ max_chars_total: value })}

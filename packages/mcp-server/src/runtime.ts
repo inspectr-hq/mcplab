@@ -423,7 +423,7 @@ const AgentContextSchema = z
         tools: z.array(z.string().min(1)).optional(),
         exclude_tools: z.array(z.string().min(1)).optional(),
         max_chars_per_output: z.number().int().positive().optional(),
-        max_chars_total: z.number().int().positive().optional(),
+        max_chars_total: z.number().int().min(19).optional(),
         prefer: z.enum(['structured', 'text']).optional(),
         include_errors: z.enum(['always', 'if_space', 'never']).optional()
       })

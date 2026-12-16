@@ -2,7 +2,9 @@ import type { AgentContext } from './types.js';
 
 export const DEFAULT_AGENT_TOOL_OUTPUT_LIMITS = {
   maxCharsPerOutput: 4000,
-  maxCharsTotal: 30000
+  maxCharsTotal: 30000,
+  /** Size of an empty output section, `{"tool_outputs":[]}`: no smaller total can be enforced. */
+  minCharsTotal: 19
 } as const;
 
 export function validateAgentContext(value: unknown): AgentContext {
@@ -38,10 +40,16 @@ export function validateAgentContext(value: unknown): AgentContext {
       throw new Error(`agent_context.tool_output_options.${field} must contain unique tool names.`);
     }
   }
-  for (const field of ['max_chars_per_output', 'max_chars_total']) {
+  const minimums = {
+    max_chars_per_output: 1,
+    max_chars_total: DEFAULT_AGENT_TOOL_OUTPUT_LIMITS.minCharsTotal
+  };
+  for (const [field, minimum] of Object.entries(minimums)) {
     const limit = config[field];
-    if (limit !== undefined && (!Number.isInteger(limit) || (limit as number) < 1)) {
-      throw new Error(`agent_context.tool_output_options.${field} must be a positive integer.`);
+    if (limit !== undefined && (!Number.isInteger(limit) || (limit as number) < minimum)) {
+      throw new Error(
+        `agent_context.tool_output_options.${field} must be an integer of at least ${minimum}.`
+      );
     }
   }
   if (config.prefer !== undefined && config.prefer !== 'structured' && config.prefer !== 'text') {

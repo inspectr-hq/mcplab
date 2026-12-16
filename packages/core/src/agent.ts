@@ -510,6 +510,9 @@ export async function runAgentScenario(params: {
         }
 
         recordObservedToolResult(observedCall, result, ok);
+        // An MCP server reports a failed call as a normal result with isError, so `ok` alone
+        // would show it as a success in the trace and progress events.
+        const callFailed = observedCall.is_error === true;
         const tsEnd = new Date();
         const durationMs = tsEnd.getTime() - tsStart.getTime();
         toolResultBlocks.push({
@@ -517,7 +520,7 @@ export async function runAgentScenario(params: {
           tool_use_id: toolUseId,
           name: toolCall.name,
           server: resolved.server,
-          is_error: !ok,
+          is_error: callFailed,
           duration_ms: durationMs,
           ts_start: tsStart.toISOString(),
           ts_end: tsEnd.toISOString(),
@@ -535,16 +538,16 @@ export async function runAgentScenario(params: {
           server: resolved.server,
           tool: toolCall.name,
           turn,
-          ok,
+          ok: !callFailed,
           durationMs
         });
         const toolOutputs =
           result && typeof result === 'object' && !Array.isArray(result)
-            ? { ...(result as Record<string, unknown>), _mcplab: { ok, durationMs } }
-            : { value: result, _mcplab: { ok, durationMs } };
+            ? { ...(result as Record<string, unknown>), _mcplab: { ok: !callFailed, durationMs } }
+            : { value: result, _mcplab: { ok: !callFailed, durationMs } };
         await toolSpan?.end({
           outputs: toolOutputs,
-          ...(ok ? {} : { error: String(result?.error ?? 'MCP tool call failed') })
+          ...(callFailed ? { error: String(result?.error ?? 'MCP tool call failed') } : {})
         });
 
         if (!resourceAction) {
