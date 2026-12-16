@@ -12,4 +12,12 @@ describe('ToolDescription', () => {
     expect(description).not.toHaveClass('line-clamp-2');
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
+
+  it('keeps the line breaks of the description', () => {
+    render(<ToolDescription text={'Find records.\n\nUse when:\n- a date is given'} />);
+
+    expect(screen.getByText((_, element) => element?.tagName === 'P')).toHaveClass(
+      'whitespace-pre-wrap'
+    );
+  });
 });
