@@ -309,6 +309,49 @@ describe('runAgentScenario', () => {
     expect(run.toolCalls[0].result).toEqual(response);
   });
 
+  it('reports an MCP isError result as a failed call in the trace and progress events', async () => {
+    openAiCreate
+      .mockReset()
+      .mockResolvedValueOnce({
+        choices: [
+          {
+            message: {
+              content: '',
+              tool_calls: [
+                { id: 'call-1', type: 'function', function: { name: 'search', arguments: '{}' } }
+              ]
+            }
+          }
+        ]
+      })
+      .mockResolvedValueOnce({ choices: [{ message: { content: 'Finished', tool_calls: [] } }] });
+    const events: Array<{ type: string; ok?: boolean }> = [];
+    const run = await runAgentScenario({
+      scenario: { id: 'example', prompt: 'Search', servers: ['server'], agent: 'agent' } as any,
+      agent: { provider: 'openai', model: 'gpt-test' } as any,
+      mcp: {
+        listTools: vi
+          .fn()
+          .mockResolvedValue([{ name: 'search', inputSchema: { type: 'object', properties: {} } }]),
+        callTool: vi
+          .fn()
+          .mockResolvedValue({ isError: true, content: [{ type: 'text', text: 'No results' }] })
+      } as any,
+      onProgress: (event) => {
+        events.push(event as { type: string; ok?: boolean });
+      },
+      maxTurns: 2
+    });
+    const blocks = run.traceMessages.flatMap((message) =>
+      Array.isArray(message.content) ? message.content : []
+    );
+    expect(blocks.find((block) => block.type === 'tool_result')).toMatchObject({ is_error: true });
+    expect(events.find((event) => event.type === 'tool_call_finished')).toMatchObject({
+      ok: false
+    });
+    expect(run.toolCalls[0].is_error).toBe(true);
+  });
+
   it('tags tool listing with the request id, like tool calls', async () => {
     const mcp = { listTools: vi.fn().mockResolvedValue([]) };
 
@@ -528,6 +571,17 @@ describe('judge response formats', () => {
         }
       }
     });
+  });
+
+  it('adds an inconclusive field only when tool outputs are in judge context', () => {
+    const format = buildBatchJudgeResponseFormat(true);
+    const item = (format.json_schema.schema.properties as any).results.items;
+    expect(item.properties.inconclusive).toEqual({ type: 'boolean' });
+    expect(item.required).toContain('inconclusive');
+    expect(
+      (buildBatchJudgeResponseFormat().json_schema.schema.properties as any).results.items
+        .properties
+    ).not.toHaveProperty('inconclusive');
   });
 });
 

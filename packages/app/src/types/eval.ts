@@ -6,8 +6,10 @@ import type {
   ScenarioAttachment,
   ExecutionSource,
   RoverAgentProvider,
-  RunOutcome
+  RunOutcome,
+  AgentContext
 } from '@/lib/data-sources/types';
+export type { AgentContext } from '@/lib/data-sources/types';
 export {
   calculatePassRate,
   tallyCheckCounts,
@@ -141,13 +143,6 @@ export interface CheckResult {
 export interface ExtractRule {
   name: string;
   pattern: string;
-}
-
-// Must stay structurally identical to AgentContext in @inspectr/mcplab-core/types
-export interface AgentContext {
-  include_prompt?: boolean;
-  include_tool_sequence?: boolean;
-  include_tool_inputs?: boolean;
 }
 
 export interface Scenario {

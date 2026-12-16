@@ -63,6 +63,44 @@ describe('evaluateScenarioObservation', () => {
     ]);
   });
 
+  it('marks agent checks with insufficient tool evidence inconclusive and the run incomplete', async () => {
+    const result = await evaluateScenarioObservation({
+      scenario: {
+        id: 'tool-output-evidence',
+        servers: ['workspace'],
+        prompt: 'Save an item and report its identifier.',
+        eval: {
+          agent_assertions: [
+            { label: 'Reports identifier', prompt: 'Does the answer report the ID?' }
+          ],
+          agent_context: { include_tool_outputs: true }
+        }
+      },
+      observation: {
+        finalText: 'Saved successfully.',
+        toolCalls: [],
+        startedAt: '2026-09-08T10:00:00.000Z',
+        completedAt: '2026-09-08T10:00:01.000Z',
+        executionSource: 'mcplab'
+      },
+      judgeAgentAssertions: async () => [
+        {
+          label: 'Reports identifier',
+          pass: false,
+          inconclusive: true,
+          reason: 'No tool result was available.',
+          metadata: { insufficient_tool_evidence: true }
+        }
+      ]
+    });
+
+    expect(result.outcome).toBe('incomplete');
+    expect(result.pass).toBe(false);
+    expect(result.check_results).toEqual([
+      expect.objectContaining({ type: 'agent_check', status: 'not_evaluated' })
+    ]);
+  });
+
   it('evaluates an observed empty tool sequence as a failure', async () => {
     const result = await evaluateScenarioObservation({
       scenario: {

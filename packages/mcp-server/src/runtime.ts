@@ -50,6 +50,7 @@ import {
   readTestCaseFile,
   updateTestCaseFile,
   buildScenarioEntry,
+  validateAgentContext,
   isValidToolExpression,
   DEFAULT_BROWSER_PROVIDER_PROFILES,
   mergeBrowserProviderProfiles,
@@ -415,7 +416,28 @@ const AgentContextSchema = z
     include_tool_inputs: z
       .boolean()
       .optional()
-      .describe('Include raw MCP tool arguments in judge context.')
+      .describe('Include raw MCP tool arguments in judge context.'),
+    include_tool_outputs: z.boolean().optional(),
+    tool_output_options: z
+      .object({
+        tools: z.array(z.string().min(1)).optional(),
+        exclude_tools: z.array(z.string().min(1)).optional(),
+        max_chars_per_output: z.number().int().positive().optional(),
+        max_chars_total: z.number().int().min(50).optional(),
+        prefer: z.enum(['structured', 'text']).optional(),
+        include_errors: z.enum(['always', 'if_space', 'never']).optional()
+      })
+      .optional()
+  })
+  .superRefine((context, refinement) => {
+    try {
+      validateAgentContext(context);
+    } catch (error) {
+      refinement.addIssue({
+        code: 'custom',
+        message: error instanceof Error ? error.message : String(error)
+      });
+    }
   })
   .describe('Shared context sent to every agent assertion.');
 const ToolExpressionSchema = z

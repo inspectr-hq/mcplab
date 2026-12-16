@@ -14,6 +14,12 @@ const servers: ServerConfig[] = [
     name: 'Issue tracker',
     transport: 'streamable-http',
     url: 'https://example.test/mcp'
+  },
+  {
+    id: 'billing',
+    name: 'Billing',
+    transport: 'streamable-http',
+    url: 'https://billing.example.test/mcp'
   }
 ];
 
@@ -109,6 +115,34 @@ export const WithResourceAndSkillChecks: Story = {
   }
 };
 
+export const WithToolOutputContext: Story = {
+  args: {
+    scenario: {
+      ...triageScenario,
+      evalRules: [
+        ...triageScenario.evalRules,
+        {
+          type: 'agent_check',
+          label: 'Reports the saved id',
+          prompt: 'The answer gives the saved id.'
+        }
+      ],
+      agentContext: {
+        include_tool_outputs: true,
+        tool_output_options: { tools: ['save_item', 'whoami'] }
+      }
+    }
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByLabelText('Include tool outputs')).toBeChecked();
+    await userEvent.click(canvas.getByText('Tool output settings'));
+    await expect(canvas.getByRole('combobox', { name: 'Tool to include' })).toBeVisible();
+    await expect(canvas.getByRole('combobox', { name: 'Tool to exclude' })).toBeVisible();
+    await expect(canvas.getByText('save_item')).toBeVisible();
+    await expect(canvas.getByText('whoami')).toBeVisible();
+  }
+};
+
 export const AddRequiredSkill: Story = {
   args: { scenario: { ...triageScenario, evalRules: [] } },
   play: async ({ args, canvas, userEvent }) => {
@@ -130,6 +164,47 @@ export const AddRequiredSkill: Story = {
       })
     ]);
     await expect(canvas.getByText('Required Skill')).toBeVisible();
+  }
+};
+
+export const SingleServerHidesServerChoice: Story = {
+  args: { scenario: { ...triageScenario, evalRules: [] } },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getAllByRole('combobox')[1]);
+    await userEvent.click(await canvas.findByRole('option', { name: 'Required Resource' }));
+    await expect(canvas.getByRole('combobox', { name: 'Resource URI' })).toBeVisible();
+    await expect(
+      canvas.queryByRole('combobox', { name: 'Server serving the resource' })
+    ).toBeNull();
+  }
+};
+
+export const MultipleServersChooseTheServer: Story = {
+  args: {
+    scenario: { ...triageScenario, serverIds: ['issue-tracker', 'billing'], evalRules: [] }
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getAllByRole('combobox')[1]);
+    await userEvent.click(await canvas.findByRole('option', { name: 'Required Resource' }));
+    await userEvent.type(canvas.getByRole('combobox', { name: 'Resource URI' }), 'docs://guide.md');
+    await userEvent.click(canvas.getByRole('combobox', { name: 'Server serving the resource' }));
+    await userEvent.click(await canvas.findByRole('option', { name: 'billing' }));
+    await userEvent.click(canvas.getAllByRole('button', { name: 'Add' })[0]);
+    await expect(args.onChange).toHaveBeenCalledWith([
+      expect.objectContaining({
+        evalRules: [{ type: 'required_resource', value: 'docs://guide.md', server: 'billing' }]
+      })
+    ]);
+  }
+};
+
+export const JudgeCheckUsesScenarioSettings: Story = {
+  args: { scenario: { ...triageScenario, evalRules: [] } },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getAllByRole('combobox')[1]);
+    await userEvent.click(await canvas.findByRole('option', { name: 'Judge Agent' }));
+    await expect(canvas.queryByLabelText('Tool outputs for this check, optional')).toBeNull();
+    await expect(canvas.getByPlaceholderText(/Judge prompt/)).toBeVisible();
   }
 };
 

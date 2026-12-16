@@ -1,3 +1,4 @@
+import { DEFAULT_AGENT_TOOL_OUTPUT_LIMITS } from './agent-context.js';
 import { describe, it, expect, vi } from 'vitest';
 import { createAbortError } from './abort.js';
 import {
@@ -793,6 +794,238 @@ describe('evaluateScenarioWithAgentChecks', () => {
     expect(judgeAgentAssertions.mock.calls[0][0].context).toEqual({
       tool_inputs: [{ tool: 'search_tags', arguments: { query: 'TM5-BP2' } }]
     });
+  });
+
+  it('truncates each selected result and marks the evidence incomplete', async () => {
+    const judgeAgentAssertions = vi
+      .fn()
+      .mockResolvedValue([{ label: 'Check', pass: true, reason: 'ok' }]);
+    await evaluateScenarioWithAgentChecks(
+      'answer',
+      ['save'],
+      {
+        agent_assertions: [{ label: 'Check', prompt: 'Check result.' }],
+        agent_context: {
+          include_tool_outputs: true,
+          tool_output_options: { tools: ['save'], max_chars_per_output: 10 }
+        }
+      },
+      {
+        judgeAgentAssertions,
+        toolCalls: [{ name: 'save', arguments: {}, result: { value: '0123456789abcdef' } }]
+      }
+    );
+    const context = judgeAgentAssertions.mock.calls[0][0].context;
+    expect(context.tool_outputs[0]).toMatchObject({
+      truncated: true,
+      original_chars: expect.any(Number)
+    });
+    expect(context.tool_outputs_incomplete).toBe(true);
+  });
+
+  it('includes all tools by default and supports an exclude list', async () => {
+    const judgeAgentAssertions = vi
+      .fn()
+      .mockResolvedValue([{ label: 'Check', pass: true, reason: 'ok' }]);
+    await evaluateScenarioWithAgentChecks(
+      'answer',
+      ['save', 'read'],
+      {
+        agent_assertions: [{ label: 'Check', prompt: 'Check result.' }],
+        agent_context: {
+          include_tool_outputs: true,
+          tool_output_options: { exclude_tools: ['read'] }
+        }
+      },
+      {
+        judgeAgentAssertions,
+        toolCalls: [
+          { name: 'save', arguments: {}, result: { id: 'one' } },
+          { name: 'read', arguments: {}, result: { secret: true } }
+        ]
+      }
+    );
+    expect(
+      judgeAgentAssertions.mock.calls[0][0].context.tool_outputs.map((entry) => entry.tool)
+    ).toEqual(['save']);
+  });
+
+  it('keeps error results first within the total output budget', async () => {
+    const judgeAgentAssertions = vi
+      .fn()
+      .mockResolvedValue([{ label: 'Check', pass: true, reason: 'ok' }]);
+    await evaluateScenarioWithAgentChecks(
+      'answer',
+      ['read', 'save'],
+      {
+        agent_assertions: [{ label: 'Check', prompt: 'Check result.' }],
+        agent_context: {
+          include_tool_outputs: true,
+          tool_output_options: { max_chars_total: 160, max_chars_per_output: 100 }
+        }
+      },
+      {
+        judgeAgentAssertions,
+        toolCalls: [
+          { name: 'read', arguments: {}, result: 'x'.repeat(60) },
+          { name: 'save', arguments: {}, result: { error: 'failed' }, is_error: true }
+        ]
+      }
+    );
+    const outputs = judgeAgentAssertions.mock.calls[0][0].context.tool_outputs;
+    expect(outputs.map((entry) => entry.tool)).toContain('save');
+    expect(outputs.map((entry) => entry.tool)).not.toContain('read');
+    expect(judgeAgentAssertions.mock.calls[0][0].context.tool_outputs_omitted).toEqual([1]);
+  });
+
+  it('does not send outputs when scenario-wide outputs are disabled', async () => {
+    const judgeAgentAssertions = vi
+      .fn()
+      .mockResolvedValue([{ label: 'Check', pass: true, reason: 'ok' }]);
+    await evaluateScenarioWithAgentChecks(
+      'answer',
+      ['save'],
+      {
+        agent_assertions: [{ label: 'Check', prompt: 'Check save.' }],
+        agent_context: { tool_output_options: { tools: ['save'] } }
+      },
+      {
+        judgeAgentAssertions,
+        toolCalls: [{ name: 'save', arguments: {}, result: { id: 'one' } }]
+      }
+    );
+    expect(judgeAgentAssertions.mock.calls[0][0].context).toBeUndefined();
+  });
+
+  it('keeps the whole output section within both character limits', async () => {
+    const judgeAgentAssertions = vi
+      .fn()
+      .mockResolvedValue([{ label: 'Check', pass: true, reason: 'ok' }]);
+    const run = async (limits: { max_chars_per_output?: number; max_chars_total?: number }) => {
+      judgeAgentAssertions.mockClear();
+      await evaluateScenarioWithAgentChecks(
+        'answer',
+        ['save'],
+        {
+          agent_assertions: [{ label: 'Check', prompt: 'Check result.' }],
+          agent_context: { include_tool_outputs: true, tool_output_options: limits }
+        },
+        {
+          judgeAgentAssertions,
+          toolCalls: Array.from({ length: 12 }, () => ({
+            name: 'save',
+            arguments: {},
+            result: { value: 'y'.repeat(200) }
+          }))
+        }
+      );
+      return judgeAgentAssertions.mock.calls[0][0].context;
+    };
+    const perOutput = await run({ max_chars_per_output: 10 });
+    expect(perOutput.tool_outputs.every((entry) => entry.output.length <= 10)).toBe(true);
+    const total = await run({ max_chars_total: 128 });
+    const sectionLength = (context: Record<string, unknown>) =>
+      JSON.stringify({
+        tool_outputs: context.tool_outputs,
+        tool_outputs_omitted: context.tool_outputs_omitted,
+        tool_outputs_incomplete: context.tool_outputs_incomplete
+      }).length;
+    expect(sectionLength(total)).toBeLessThanOrEqual(128);
+    expect(total.tool_outputs_incomplete).toBe(true);
+    const smallest = await run({
+      max_chars_total: DEFAULT_AGENT_TOOL_OUTPUT_LIMITS.minCharsTotal
+    });
+    expect(sectionLength(smallest)).toBeLessThanOrEqual(
+      DEFAULT_AGENT_TOOL_OUTPUT_LIMITS.minCharsTotal
+    );
+  });
+
+  describe('judge-visible tool output extraction', () => {
+    const contextFor = async (
+      result: unknown,
+      tool_output_options?: { prefer?: 'structured' | 'text' }
+    ) => {
+      const judgeAgentAssertions = vi
+        .fn()
+        .mockResolvedValue([{ label: 'Check', pass: true, reason: 'ok' }]);
+      await evaluateScenarioWithAgentChecks(
+        'answer',
+        ['save'],
+        {
+          agent_assertions: [{ label: 'Check', prompt: 'Check result.' }],
+          agent_context: { include_tool_outputs: true, tool_output_options }
+        },
+        { judgeAgentAssertions, toolCalls: [{ name: 'save', arguments: {}, result }] }
+      );
+      return judgeAgentAssertions.mock.calls[0][0].context;
+    };
+
+    it('sends only the text of an MCP result, not its envelope metadata', async () => {
+      const context = await contextFor({
+        content: [{ type: 'text', text: 'saved' }],
+        isError: false,
+        _meta: { trace: 'internal' }
+      });
+      expect(context.tool_outputs[0].output).toBe('"saved"');
+      expect(JSON.stringify(context)).not.toContain('internal');
+    });
+
+    it('never sends image data and reports an image-only result as unavailable', async () => {
+      const context = await contextFor({
+        content: [{ type: 'image', data: 'QUJD'.repeat(50), mimeType: 'image/png' }]
+      });
+      expect(context.tool_outputs[0]).toMatchObject({ unavailable: true });
+      expect(context.tool_outputs[0].output).toBeUndefined();
+      expect(JSON.stringify(context)).not.toContain('QUJD');
+      expect(context.tool_outputs_incomplete).toBe(true);
+    });
+
+    it('drops non-text blocks next to text', async () => {
+      const context = await contextFor({
+        content: [
+          { type: 'image', data: 'QUJD', mimeType: 'image/png' },
+          { type: 'text', text: 'chart saved' }
+        ]
+      });
+      expect(context.tool_outputs[0].output).toBe('"chart saved"');
+    });
+
+    it('falls back to the other format when the preferred one is empty', async () => {
+      const structuredOnly = { structuredContent: { id: 'one' }, content: [] };
+      const textOnly = { content: [{ type: 'text', text: 'plain' }] };
+      expect((await contextFor(structuredOnly, { prefer: 'text' })).tool_outputs[0].output).toBe(
+        '{"id":"one"}'
+      );
+      expect((await contextFor(textOnly, { prefer: 'structured' })).tool_outputs[0].output).toBe(
+        '"plain"'
+      );
+    });
+
+    it('keeps results that are not MCP envelopes', async () => {
+      expect((await contextFor({ error: 'boom' })).tool_outputs[0].output).toBe('{"error":"boom"}');
+    });
+  });
+
+  it('marks a judge check inconclusive when it cannot verify missing output', async () => {
+    const judgeAgentAssertions = vi
+      .fn()
+      .mockResolvedValue([
+        { label: 'Check', pass: false, inconclusive: true, reason: 'Tool output was unavailable.' }
+      ]);
+    const result = await evaluateScenarioWithAgentChecks(
+      'answer',
+      [],
+      {
+        agent_assertions: [{ label: 'Check', prompt: 'Verify result.' }],
+        agent_context: { include_tool_outputs: true }
+      },
+      { judgeAgentAssertions, toolTelemetryAvailable: false }
+    );
+    expect(result.check_results[0]).toMatchObject({
+      status: 'not_evaluated',
+      metadata: { insufficient_tool_evidence: true }
+    });
+    expect(result.failures).toEqual([]);
   });
 
   it('includes both context fields when both flags are true', async () => {

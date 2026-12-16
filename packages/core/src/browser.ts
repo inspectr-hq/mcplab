@@ -1,6 +1,7 @@
 export { tallyCheckCounts } from './check-counts.js';
 export { resolveRunAgentSelection } from './run-agent-selection.js';
 export { isLlmAgent } from './types.js';
+export { DEFAULT_AGENT_TOOL_OUTPUT_LIMITS } from './agent-context.js';
 export {
   discoverMcpCatalogSkills,
   parseMcpSkillManifest,

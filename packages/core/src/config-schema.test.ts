@@ -14,6 +14,58 @@ it('accepts evaluation configs without top-level agents or servers', () => {
   expect(validate({ scenarios: [] })).toBe(true);
 });
 
+it('accepts bounded scenario-wide tool output context', () => {
+  expect(
+    validate({
+      scenarios: [
+        {
+          id: 'tool-output-check',
+          prompt: 'Save an item',
+          mcp_servers: [{ ref: 'workspace' }],
+          eval: {
+            agent_context: {
+              include_tool_outputs: true,
+              tool_output_options: {
+                tools: ['save_item'],
+                exclude_tools: ['read_resource'],
+                prefer: 'structured',
+                include_errors: 'always',
+                max_chars_per_output: 9000,
+                max_chars_total: 50000
+              }
+            },
+            agent_assertions: [
+              {
+                label: 'Reports saved identifier',
+                prompt: 'Does the answer report the identifier?'
+              }
+            ]
+          }
+        }
+      ]
+    })
+  ).toBe(true);
+});
+
+it('rejects per-check tool output selection', () => {
+  expect(
+    validate({
+      scenarios: [
+        {
+          id: 'tool-output-check',
+          prompt: 'Save an item',
+          mcp_servers: [{ ref: 'workspace' }],
+          eval: {
+            agent_assertions: [
+              { label: 'Saved', prompt: 'Was it saved?', context: { tool_outputs: ['save_item'] } }
+            ]
+          }
+        }
+      ]
+    })
+  ).toBe(false);
+});
+
 const valid = [
   { type: 'contains', tool: 'search', value: 'Paris' },
   { type: 'regex', tool: 'search', pattern: 'Par.*' },

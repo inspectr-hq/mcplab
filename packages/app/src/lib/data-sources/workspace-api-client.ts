@@ -382,6 +382,7 @@ export const workspaceApiClient = {
       name: string;
       prompt: string;
       serverNames: string[];
+      agentContext?: import('@/types/eval').AgentContext;
       attachments: ScenarioAttachment[];
       evalRules: Array<{
         type: string;

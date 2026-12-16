@@ -91,9 +91,8 @@ export function sanitizeBrowserProviderLearningTrace(
       ...(attributes
         ? {
             attributes: Object.fromEntries(
-              ['role', 'ariaLabel', 'ariaBusy', 'testId', 'dataTest', 'authorRole'].flatMap(
-                (key) =>
-                  short(attributes[key]) === undefined ? [] : [[key, short(attributes[key])]]
+              ['role', 'ariaLabel', 'ariaBusy', 'testId', 'dataTest', 'authorRole'].flatMap((key) =>
+                short(attributes[key]) === undefined ? [] : [[key, short(attributes[key])]]
               )
             )
           }

@@ -1,4 +1,5 @@
 export * from './types.js';
+export { DEFAULT_AGENT_TOOL_OUTPUT_LIMITS, validateAgentContext } from './agent-context.js';
 export {
   resolveRunAgentSelection,
   resolveLoadedRunAgents,

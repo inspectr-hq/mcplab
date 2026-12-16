@@ -130,7 +130,7 @@ describe('ScenarioForm checks editor', () => {
     const onChange = vi.fn();
     render(
       <ScenarioForm
-        scenarios={[{ ...baseScenario(), serverIds: ['tracker'] }]}
+        scenarios={[{ ...baseScenario(), serverIds: ['tracker', 'billing'] }]}
         agents={[] as AgentConfig[]}
         servers={
           [
@@ -139,6 +139,12 @@ describe('ScenarioForm checks editor', () => {
               name: 'Tracker',
               transport: 'streamable-http',
               url: 'https://example.com/mcp'
+            },
+            {
+              id: 'billing',
+              name: 'Billing',
+              transport: 'streamable-http',
+              url: 'https://billing.example.com/mcp'
             }
           ] as ServerConfig[]
         }
@@ -162,6 +168,33 @@ describe('ScenarioForm checks editor', () => {
     expect(updated[0]?.evalRules).toEqual([
       { type: 'required_skill', value: 'skill://issue-triage/SKILL.md', server: 'tracker' }
     ]);
+  });
+
+  it('does not ask for a server when the scenario has a single server', () => {
+    render(
+      <ScenarioForm
+        scenarios={[{ ...baseScenario(), serverIds: ['tracker'] }]}
+        agents={[] as AgentConfig[]}
+        servers={
+          [
+            {
+              id: 'tracker',
+              name: 'Tracker',
+              transport: 'streamable-http',
+              url: 'https://example.com/mcp'
+            }
+          ] as ServerConfig[]
+        }
+        onChange={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getAllByRole('combobox')[1]);
+    fireEvent.click(screen.getByText('Required Skill'));
+    expect(screen.getByRole('combobox', { name: 'Resource URI' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('combobox', { name: 'Server serving the resource' })
+    ).not.toBeInTheDocument();
   });
 
   it('suggests skill and resource URIs from the selected servers', async () => {
@@ -1018,6 +1051,9 @@ describe('ScenarioForm checks editor', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit check 1' }));
+    expect(
+      screen.queryByLabelText('Tool outputs for this check, optional')
+    ).not.toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText('Prompt name'), {
       target: { value: 'Time range' }
     });

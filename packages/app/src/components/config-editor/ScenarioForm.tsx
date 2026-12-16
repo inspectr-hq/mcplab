@@ -70,6 +70,7 @@ import {
 import { buildCheckItems, formatCheckStatusLabel } from '@/lib/check-presentation';
 import { ensureOAuthForServers } from '@/lib/oauth-session-utils';
 import { sortServersForDisplay } from '@/lib/server-display-order';
+import { ToolOutputsEditor } from '@/components/config-editor/ToolOutputsEditor';
 
 interface ScenarioFormProps {
   scenarios: Scenario[];
@@ -458,7 +459,11 @@ function ScenarioCard({
       const label = newRuleLabel.trim();
       const prompt = newRulePrompt.trim();
       const nextRules = [...scenario.evalRules];
-      const nextRule = { type: 'agent_check', label, prompt } as const;
+      const nextRule = {
+        type: 'agent_check',
+        label,
+        prompt
+      } as const;
       const editingIndex = findRuleIndex(agentCheckEditingRule);
       if (editingIndex >= 0) nextRules[editingIndex] = nextRule;
       else nextRules.push(nextRule);
@@ -763,6 +768,7 @@ function ScenarioCard({
           name: scenario.name,
           prompt: scenario.prompt,
           serverNames: scenario.serverIds,
+          agentContext: scenario.agentContext,
           attachments: scenario.attachments ?? [],
           evalRules: scenario.evalRules,
           extractRules: scenario.extractRules
@@ -1659,32 +1665,37 @@ function ScenarioCard({
                                   canLoadTools={canLoadToolNames}
                                   onLoadTools={loadResourceSuggestions}
                                 />
-                                <Select
-                                  value={newRuleServer || ANY_SERVER}
-                                  onValueChange={(next) =>
-                                    setNewRuleServer(next === ANY_SERVER ? '' : next)
-                                  }
-                                >
-                                  <SelectTrigger
-                                    className="h-8 w-44 text-xs"
-                                    aria-label="Server serving the resource"
+                                {/* With one server "any selected server" is that server, so only ask when it matters. */}
+                                {(selectedServerIds.length > 1 || newRuleServer) && (
+                                  <Select
+                                    value={newRuleServer || ANY_SERVER}
+                                    onValueChange={(next) =>
+                                      setNewRuleServer(next === ANY_SERVER ? '' : next)
+                                    }
                                   >
-                                    <SelectValue />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    <SelectItem value={ANY_SERVER}>Any selected server</SelectItem>
-                                    {[
-                                      ...new Set([
-                                        ...selectedServerIds,
-                                        ...(newRuleServer ? [newRuleServer] : [])
-                                      ])
-                                    ].map((serverId) => (
-                                      <SelectItem key={serverId} value={serverId}>
-                                        {serverId}
+                                    <SelectTrigger
+                                      className="h-8 w-44 text-xs"
+                                      aria-label="Server serving the resource"
+                                    >
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value={ANY_SERVER}>
+                                        Any selected server
                                       </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
+                                      {[
+                                        ...new Set([
+                                          ...selectedServerIds,
+                                          ...(newRuleServer ? [newRuleServer] : [])
+                                        ])
+                                      ].map((serverId) => (
+                                        <SelectItem key={serverId} value={serverId}>
+                                          {serverId}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                )}
                               </>
                             ) : newRuleType === 'forbidden_tool' ? (
                               <ToolNameInput
@@ -2027,6 +2038,16 @@ function ScenarioCard({
                       </p>
                     </div>
                   </div>
+                  <ToolOutputsEditor
+                    id={scenario.id}
+                    enabled={scenario.agentContext?.include_tool_outputs ?? false}
+                    config={scenario.agentContext?.tool_output_options}
+                    disabled={readOnly}
+                    toolSuggestions={toolSuggestions}
+                    onChange={(patch) =>
+                      onUpdate({ agentContext: { ...scenario.agentContext, ...patch } })
+                    }
+                  />
                 </CardContent>
               </Card>
             )}

@@ -17,6 +17,7 @@ import {
   parseToolAlternatives
 } from './tool-rule-expressions.js';
 import { buildResourceCheckResults } from './resource-checks.js';
+import { DEFAULT_AGENT_TOOL_OUTPUT_LIMITS } from './agent-context.js';
 
 export interface EvalResult {
   pass: boolean;
@@ -43,6 +44,7 @@ export interface EvaluateScenarioWithAgentChecksOptions {
   availableToolNames?: string[];
   judgeAgentAssertions?: (input: JudgeAgentAssertionsInput) => Promise<AgentAssertionJudgeResult[]>;
   scenarioPrompt?: string;
+  toolTelemetryAvailable?: boolean;
 }
 
 export function buildNotExecutedCheckResults(evalRules?: EvalRules): CheckResult[] {
@@ -212,18 +214,32 @@ export async function evaluateScenarioWithAgentChecks(
 
   try {
     const cfg = evalRules?.agent_context;
+    const outputContext = cfg?.include_tool_outputs
+      ? buildToolOutputContext(options.toolCalls ?? [], cfg)
+      : undefined;
     const builtContext: AgentJudgeContext = cfg
       ? {
-          ...(cfg.include_prompt && options.scenarioPrompt != null && options.scenarioPrompt !== ''
+          ...(cfg?.include_prompt && options.scenarioPrompt != null && options.scenarioPrompt !== ''
             ? { scenario_prompt: options.scenarioPrompt }
             : {}),
-          ...(cfg.include_tool_sequence ? { tool_sequence: toolSequence } : {}),
-          ...(cfg.include_tool_inputs
+          ...(cfg?.include_tool_sequence ? { tool_sequence: toolSequence } : {}),
+          ...(cfg?.include_tool_inputs
             ? {
                 tool_inputs: (options.toolCalls ?? []).map(({ name, arguments: args }) => ({
                   tool: name,
                   arguments: args as Record<string, unknown>
                 }))
+              }
+            : {}),
+          ...(cfg?.include_tool_outputs
+            ? {
+                tool_outputs: outputContext?.entries ?? [],
+                ...(outputContext?.omitted_calls.length
+                  ? { tool_outputs_omitted: outputContext.omitted_calls }
+                  : {}),
+                ...(options.toolTelemetryAvailable === false || outputContext?.incomplete
+                  ? { tool_outputs_incomplete: true }
+                  : {})
               }
             : {})
         }
@@ -247,13 +263,20 @@ export async function evaluateScenarioWithAgentChecks(
         });
         continue;
       }
-      if (!judged.pass) failures.push(judged.reason);
+      if (!judged.pass && !judged.inconclusive) failures.push(judged.reason);
       check_results.push({
         type: 'agent_check',
         label: assertion.label,
-        status: judged.pass ? 'passed' : 'failed',
+        status: judged.inconclusive ? 'not_evaluated' : judged.pass ? 'passed' : 'failed',
         reason: judged.reason,
-        ...(judged.metadata ? { metadata: judged.metadata } : {})
+        ...(judged.metadata || judged.inconclusive
+          ? {
+              metadata: {
+                ...(judged.metadata ?? {}),
+                ...(judged.inconclusive ? { insufficient_tool_evidence: true } : {})
+              }
+            }
+          : {})
       });
     }
   } catch (error) {
@@ -269,6 +292,121 @@ export async function evaluateScenarioWithAgentChecks(
   }
 
   return { pass: failures.length === 0, failures, check_results };
+}
+
+function buildToolOutputContext(
+  toolCalls: ToolCall[],
+  cfg: NonNullable<EvalRules['agent_context']>
+) {
+  const config = cfg.tool_output_options ?? {};
+  const allowlist = config.tools?.length ? new Set(config.tools) : undefined;
+  const denylist = new Set(config.exclude_tools ?? []);
+  const perOutputLimit =
+    config.max_chars_per_output ?? DEFAULT_AGENT_TOOL_OUTPUT_LIMITS.maxCharsPerOutput;
+  const totalLimit = config.max_chars_total ?? DEFAULT_AGENT_TOOL_OUTPUT_LIMITS.maxCharsTotal;
+  const isSelected = (call: ToolCall) => {
+    if (config.include_errors === 'never' && call.is_error) return false;
+    if (denylist.has(call.name)) return false;
+    return !allowlist || allowlist.has(call.name);
+  };
+  const selected = toolCalls.flatMap((call, index) => {
+    if (!isSelected(call)) return [];
+    const raw = judgeVisibleToolOutput(
+      call.judge_output ?? call.result,
+      config.prefer ?? 'structured'
+    );
+    const serialized = serializeToolOutput(raw);
+    return [
+      {
+        index: index + 1,
+        tool: call.name,
+        ...(call.server ? { server: call.server } : {}),
+        is_error: call.is_error === true,
+        ...(serialized !== undefined ? { output: serialized } : {})
+      }
+    ];
+  });
+  // The marker counts toward the limit, so a cut output never exceeds max_chars_per_output.
+  const budgeted: NonNullable<AgentJudgeContext['tool_outputs']> = selected.map((entry) => {
+    const raw = entry.output;
+    if (raw === undefined) return { ...entry, unavailable: true };
+    return raw.length > perOutputLimit
+      ? {
+          ...entry,
+          output: `${raw.slice(0, Math.max(0, perOutputLimit - 1))}…`,
+          truncated: true,
+          original_chars: raw.length
+        }
+      : entry;
+  });
+  const errorFirst = config.include_errors === 'always' || config.include_errors === undefined;
+  const prioritized = [...budgeted].sort(
+    (a, b) => (errorFirst ? Number(b.is_error) - Number(a.is_error) : 0) || a.index - b.index
+  );
+  const kept: typeof prioritized = [];
+  const omittedCalls: number[] = [];
+  // The limit covers everything sent for tool outputs: the entries, the omitted-call list and the
+  // incomplete flag. The flag is always reserved, since it is set whenever anything is cut.
+  const sectionSize = () =>
+    JSON.stringify({
+      tool_outputs: kept,
+      ...(omittedCalls.length ? { tool_outputs_omitted: omittedCalls } : {}),
+      tool_outputs_incomplete: true
+    }).length;
+  for (const entry of prioritized) {
+    kept.push(entry);
+    if (sectionSize() > totalLimit) omittedCalls.push(kept.pop()!.index);
+  }
+  while (kept.length > 0 && sectionSize() > totalLimit) omittedCalls.push(kept.pop()!.index);
+  let omittedListCut = false;
+  omittedCalls.sort((a, b) => a - b);
+  while (omittedCalls.length > 0 && sectionSize() > totalLimit) {
+    omittedCalls.pop();
+    omittedListCut = true;
+  }
+  return {
+    entries: kept.sort((a, b) => a.index - b.index),
+    omitted_calls: omittedCalls,
+    incomplete:
+      kept.length === 0 ||
+      omittedCalls.length > 0 ||
+      omittedListCut ||
+      budgeted.some((entry) => entry.unavailable || entry.truncated)
+  };
+}
+
+function serializeToolOutput(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  try {
+    return JSON.stringify(value) ?? String(value);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The part of a tool result the judge may see. An MCP result is reduced to its text or structured
+ * content; its envelope (`_meta`, `isError`) and non-text blocks such as images never reach the
+ * judge. `undefined` means the result has nothing the judge can read, so it is reported as
+ * unavailable rather than guessed at. Results that are not MCP envelopes pass through unchanged.
+ */
+function judgeVisibleToolOutput(result: unknown, prefer: 'structured' | 'text'): unknown {
+  if (!result || typeof result !== 'object' || Array.isArray(result)) return result;
+  const record = result as Record<string, unknown>;
+  if (!Array.isArray(record.content) && record.structuredContent === undefined) return result;
+  const textBlocks = Array.isArray(record.content)
+    ? record.content.flatMap((block) =>
+        block &&
+        typeof block === 'object' &&
+        (block as { type?: unknown }).type === 'text' &&
+        typeof (block as { text?: unknown }).text === 'string'
+          ? [(block as { text: string }).text]
+          : []
+      )
+    : [];
+  const text = textBlocks.length ? textBlocks.join('\n') : undefined;
+  const structured = record.structuredContent;
+  return prefer === 'structured' ? (structured ?? text) : (text ?? structured);
 }
 
 /**

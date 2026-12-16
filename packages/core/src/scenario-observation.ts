@@ -1,5 +1,6 @@
 import type {
   EvalRules,
+  CheckResult,
   ExecutionSource,
   ResourceAccess,
   RunOutcome,
@@ -42,7 +43,7 @@ export function deriveRunOutcome(
 ): RunOutcome {
   if (run.error) return 'error';
   if (run.check_results?.some((check) => check.status === 'failed')) return 'failed';
-  if (run.check_results?.some((check) => check.status === 'not_executed')) return 'incomplete';
+  if (run.check_results?.some(requiresIncompleteOutcome)) return 'incomplete';
   return run.pass ? 'passed' : 'failed';
 }
 
@@ -87,6 +88,7 @@ export async function evaluateScenarioObservation({
       toolCalls,
       availableToolNames: observation.availableToolNames,
       scenarioPrompt: scenario.prompt,
+      toolTelemetryAvailable: hasToolTelemetry,
       judgeAgentAssertions
     }
   );
@@ -107,7 +109,7 @@ export async function evaluateScenarioObservation({
   ];
   const outcome: RunOutcome = failures.length
     ? 'failed'
-    : checkResults.some((check) => check.status === 'not_executed')
+    : checkResults.some(requiresIncompleteOutcome)
       ? 'incomplete'
       : 'passed';
   const toolUsage: Record<string, number> = {};
@@ -135,4 +137,8 @@ export async function evaluateScenarioObservation({
       scenario.extract?.map((rule) => ({ name: rule.name, regex: rule.regex })) ?? []
     )
   };
+}
+
+function requiresIncompleteOutcome(check: CheckResult): boolean {
+  return check.status === 'not_executed' || check.metadata?.insufficient_tool_evidence === true;
 }
