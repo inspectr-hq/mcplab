@@ -382,23 +382,29 @@ function serializeToolOutput(value: unknown): string | undefined {
   }
 }
 
+/**
+ * The part of a tool result the judge may see. An MCP result is reduced to its text or structured
+ * content; its envelope (`_meta`, `isError`) and non-text blocks such as images never reach the
+ * judge. `undefined` means the result has nothing the judge can read, so it is reported as
+ * unavailable rather than guessed at. Results that are not MCP envelopes pass through unchanged.
+ */
 function judgeVisibleToolOutput(result: unknown, prefer: 'structured' | 'text'): unknown {
   if (!result || typeof result !== 'object' || Array.isArray(result)) return result;
   const record = result as Record<string, unknown>;
-  if (prefer === 'structured' && record.structuredContent !== undefined)
-    return record.structuredContent;
-  if (Array.isArray(record.content)) {
-    const textBlocks = record.content.flatMap((block) =>
-      block &&
-      typeof block === 'object' &&
-      (block as { type?: unknown }).type === 'text' &&
-      typeof (block as { text?: unknown }).text === 'string'
-        ? [(block as { text: string }).text]
-        : []
-    );
-    if (textBlocks.length) return textBlocks.join('\n');
-  }
-  return result;
+  if (!Array.isArray(record.content) && record.structuredContent === undefined) return result;
+  const textBlocks = Array.isArray(record.content)
+    ? record.content.flatMap((block) =>
+        block &&
+        typeof block === 'object' &&
+        (block as { type?: unknown }).type === 'text' &&
+        typeof (block as { text?: unknown }).text === 'string'
+          ? [(block as { text: string }).text]
+          : []
+      )
+    : [];
+  const text = textBlocks.length ? textBlocks.join('\n') : undefined;
+  const structured = record.structuredContent;
+  return prefer === 'structured' ? (structured ?? text) : (text ?? structured);
 }
 
 /**

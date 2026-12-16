@@ -931,6 +931,72 @@ describe('evaluateScenarioWithAgentChecks', () => {
     expect(total.tool_outputs_incomplete).toBe(true);
   });
 
+  describe('judge-visible tool output extraction', () => {
+    const contextFor = async (
+      result: unknown,
+      tool_output_options?: { prefer?: 'structured' | 'text' }
+    ) => {
+      const judgeAgentAssertions = vi
+        .fn()
+        .mockResolvedValue([{ label: 'Check', pass: true, reason: 'ok' }]);
+      await evaluateScenarioWithAgentChecks(
+        'answer',
+        ['save'],
+        {
+          agent_assertions: [{ label: 'Check', prompt: 'Check result.' }],
+          agent_context: { include_tool_outputs: true, tool_output_options }
+        },
+        { judgeAgentAssertions, toolCalls: [{ name: 'save', arguments: {}, result }] }
+      );
+      return judgeAgentAssertions.mock.calls[0][0].context;
+    };
+
+    it('sends only the text of an MCP result, not its envelope metadata', async () => {
+      const context = await contextFor({
+        content: [{ type: 'text', text: 'saved' }],
+        isError: false,
+        _meta: { trace: 'internal' }
+      });
+      expect(context.tool_outputs[0].output).toBe('"saved"');
+      expect(JSON.stringify(context)).not.toContain('internal');
+    });
+
+    it('never sends image data and reports an image-only result as unavailable', async () => {
+      const context = await contextFor({
+        content: [{ type: 'image', data: 'QUJD'.repeat(50), mimeType: 'image/png' }]
+      });
+      expect(context.tool_outputs[0]).toMatchObject({ unavailable: true });
+      expect(context.tool_outputs[0].output).toBeUndefined();
+      expect(JSON.stringify(context)).not.toContain('QUJD');
+      expect(context.tool_outputs_incomplete).toBe(true);
+    });
+
+    it('drops non-text blocks next to text', async () => {
+      const context = await contextFor({
+        content: [
+          { type: 'image', data: 'QUJD', mimeType: 'image/png' },
+          { type: 'text', text: 'chart saved' }
+        ]
+      });
+      expect(context.tool_outputs[0].output).toBe('"chart saved"');
+    });
+
+    it('falls back to the other format when the preferred one is empty', async () => {
+      const structuredOnly = { structuredContent: { id: 'one' }, content: [] };
+      const textOnly = { content: [{ type: 'text', text: 'plain' }] };
+      expect((await contextFor(structuredOnly, { prefer: 'text' })).tool_outputs[0].output).toBe(
+        '{"id":"one"}'
+      );
+      expect((await contextFor(textOnly, { prefer: 'structured' })).tool_outputs[0].output).toBe(
+        '"plain"'
+      );
+    });
+
+    it('keeps results that are not MCP envelopes', async () => {
+      expect((await contextFor({ error: 'boom' })).tool_outputs[0].output).toBe('{"error":"boom"}');
+    });
+  });
+
   it('marks a judge check inconclusive when it cannot verify missing output', async () => {
     const judgeAgentAssertions = vi
       .fn()
