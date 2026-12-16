@@ -1,5 +1,17 @@
 # @inspectr/mcplab-mcp-server
 
+## 1.16.0
+
+### Minor Changes
+
+- feat: Include tool output for Judge checks
+
+### Patch Changes
+
+- Updated dependencies
+  - @inspectr/mcplab-core@1.32.0
+  - @inspectr/mcplab-reporting@1.6.1
+
 ## 1.15.0
 
 ### Minor Changes

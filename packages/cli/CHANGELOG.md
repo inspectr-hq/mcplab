@@ -1,5 +1,20 @@
 # @inspectr/mcplab
 
+## 1.38.0
+
+### Minor Changes
+
+- feat: Include tool output for Judge checks
+- fix: MCP analysis show multiline descriptions
+- fix: Simplify configuring Resource/Skill check
+
+### Patch Changes
+
+- Updated dependencies
+  - @inspectr/mcplab-core@1.32.0
+  - @inspectr/mcplab-mcp-server@1.16.0
+  - @inspectr/mcplab-reporting@1.6.1
+
 ## 1.37.0
 
 ### Minor Changes

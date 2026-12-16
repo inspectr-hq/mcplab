@@ -1,5 +1,11 @@
 # @inspectr/mcplab-core
 
+## 1.32.0
+
+### Minor Changes
+
+- feat: Include tool output for Judge checks
+
 ## 1.31.0
 
 ### Minor Changes
