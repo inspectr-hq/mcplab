@@ -1,38 +1,35 @@
+import { useState } from 'react';
+import { ToolNameInput, type ToolNameInputProps } from '@/components/config-editor/ToolNameInput';
+import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import { DEFAULT_AGENT_TOOL_OUTPUT_LIMITS } from '@/lib/data-sources/types';
 import type { AgentContext } from '@/types/eval';
+
+type ToolSuggestions = Pick<
+  ToolNameInputProps,
+  'availableTools' | 'loading' | 'error' | 'canLoadTools' | 'onLoadTools'
+>;
 
 export function ToolOutputsEditor({
   id,
   enabled,
   config,
   disabled,
+  toolSuggestions,
   onChange
 }: {
   id: string;
   enabled: boolean;
   config?: AgentContext['tool_outputs'];
   disabled?: boolean;
+  toolSuggestions: ToolSuggestions;
   onChange: (patch: Partial<AgentContext>) => void;
 }) {
   const updateConfig = (patch: NonNullable<AgentContext['tool_outputs']>) => {
     onChange({ tool_outputs: { ...config, ...patch } });
   };
-  const updateNames = (field: 'tools' | 'exclude_tools', value: string) => {
-    const names = [
-      ...new Set(
-        value
-          .split('\n')
-          .map((name) => name.trim())
-          .filter(Boolean)
-      )
-    ];
-    updateConfig({ [field]: names });
-  };
-
   return (
     <div className="flex items-start gap-2">
       <Checkbox
@@ -46,25 +43,26 @@ export function ToolOutputsEditor({
         <Label htmlFor={`judge-ctx-outputs-${id}`} className="cursor-pointer text-xs font-medium">
           Include tool outputs
         </Label>
-        <p className="text-[11px] text-muted-foreground">
-          Sends results from selected tools to the judge. Leave the tool list blank to include all
-          tools.
-        </p>
+        <p className="text-[11px] text-muted-foreground">Shares tool results with the evaluator.</p>
         {enabled ? (
           <div className="space-y-2">
             <ToolNameList
-              id={`judge-ctx-output-tools-${id}`}
-              label="Tool names, one per line"
+              label="Included tools"
+              inputLabel="Tool to include"
+              emptyText="All tools are included by default."
               value={config?.tools}
               disabled={disabled}
-              onChange={(value) => updateNames('tools', value)}
+              toolSuggestions={toolSuggestions}
+              onChange={(tools) => updateConfig({ tools })}
             />
             <ToolNameList
-              id={`judge-ctx-exclude-tools-${id}`}
-              label="Exclude tools, one per line"
+              label="Excluded tools"
+              inputLabel="Tool to exclude"
+              emptyText="No exclusions."
               value={config?.exclude_tools}
               disabled={disabled}
-              onChange={(value) => updateNames('exclude_tools', value)}
+              toolSuggestions={toolSuggestions}
+              onChange={(exclude_tools) => updateConfig({ exclude_tools })}
             />
             <div className="grid gap-2 sm:grid-cols-2">
               <CharacterLimit
@@ -121,30 +119,85 @@ export function ToolOutputsEditor({
 }
 
 function ToolNameList({
-  id,
   label,
-  value,
+  inputLabel,
+  emptyText,
+  value = [],
   disabled,
+  toolSuggestions,
   onChange
 }: {
-  id: string;
   label: string;
+  inputLabel: string;
+  emptyText: string;
   value?: string[];
   disabled?: boolean;
-  onChange: (value: string) => void;
+  toolSuggestions: ToolSuggestions;
+  onChange: (value: string[]) => void;
 }) {
+  const [draft, setDraft] = useState('');
+  const name = draft.trim();
+  const canAdd = Boolean(name) && !value.includes(name);
+  const addTool = () => {
+    if (!canAdd) return;
+    onChange([...value, name]);
+    setDraft('');
+  };
+  const availableTools = toolSuggestions.availableTools?.filter((tool) => !value.includes(tool));
+
   return (
-    <div className="space-y-1">
-      <Label htmlFor={id} className="text-xs">
-        {label}
-      </Label>
-      <Textarea
-        id={id}
-        value={value?.join('\n') ?? ''}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
-      />
-    </div>
+    <fieldset className="min-w-0 space-y-1">
+      <legend className="text-xs font-medium">{label}</legend>
+      {value.length > 0 ? (
+        <ul className="flex flex-wrap gap-1">
+          {value.map((tool) => (
+            <li
+              key={tool}
+              className="inline-flex max-w-full items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-xs"
+            >
+              <span className="break-all">{tool}</span>
+              {!disabled && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-5 w-5 shrink-0"
+                  aria-label={`Remove ${tool} from ${label.toLowerCase()}`}
+                  onClick={() => onChange(value.filter((current) => current !== tool))}
+                >
+                  ×
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-xs text-muted-foreground">{emptyText}</p>
+      )}
+      {!disabled && (
+        <div className="flex w-full max-w-md items-center gap-2">
+          <ToolNameInput
+            {...toolSuggestions}
+            availableTools={availableTools ?? null}
+            value={draft}
+            onChange={setDraft}
+            onEnter={addTool}
+            inputLabel={inputLabel}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-8 shrink-0"
+            aria-label={`Add ${inputLabel.toLowerCase()}`}
+            disabled={!canAdd}
+            onClick={addTool}
+          >
+            Add
+          </Button>
+        </div>
+      )}
+    </fieldset>
   );
 }
 

@@ -2065,6 +2065,7 @@ function ScenarioCard({
                     enabled={scenario.agentContext?.include_tool_outputs ?? false}
                     config={scenario.agentContext?.tool_outputs}
                     disabled={readOnly}
+                    toolSuggestions={toolSuggestions}
                     onChange={(patch) =>
                       onUpdate({ agentContext: { ...scenario.agentContext, ...patch } })
                     }

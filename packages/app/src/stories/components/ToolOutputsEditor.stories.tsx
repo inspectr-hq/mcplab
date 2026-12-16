@@ -1,10 +1,33 @@
+import { useState, type ComponentProps } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn } from 'storybook/test';
 import { ToolOutputsEditor } from '@/components/config-editor/ToolOutputsEditor';
 
+const toolSuggestions = {
+  availableTools: ['save_item', 'whoami', 'read_resource'],
+  loading: false,
+  error: null,
+  canLoadTools: true,
+  onLoadTools: async () => {}
+};
+
+function EditableToolOutputs(args: ComponentProps<typeof ToolOutputsEditor>) {
+  const [config, setConfig] = useState(args.config);
+  return (
+    <ToolOutputsEditor
+      {...args}
+      config={config}
+      onChange={(patch) => {
+        setConfig(patch.tool_outputs);
+        args.onChange(patch);
+      }}
+    />
+  );
+}
+
 const meta = {
   component: ToolOutputsEditor,
-  args: { id: 'scenario', enabled: true, onChange: fn() },
+  args: { id: 'scenario', enabled: true, toolSuggestions, onChange: fn() },
   parameters: { layout: 'padded' }
 } satisfies Meta<typeof ToolOutputsEditor>;
 export default meta;
@@ -13,7 +36,7 @@ type Story = StoryObj<typeof meta>;
 export const AllToolsByDefault: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByLabelText('Include tool outputs')).toBeChecked();
-    await expect(canvas.getByLabelText('Tool names, one per line')).toHaveValue('');
+    await expect(canvas.getByText('All tools are included by default.')).toBeVisible();
   }
 };
 
@@ -27,10 +50,70 @@ export const SelectedTools: Story = {
     }
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByLabelText('Tool names, one per line')).toHaveValue(
-      'save_item\nwhoami'
+    await expect(canvas.getByText('save_item')).toBeVisible();
+    await expect(canvas.getByText('whoami')).toBeVisible();
+    await expect(canvas.getByText('read_resource')).toBeVisible();
+  }
+};
+
+export const WideLayout: Story = {
+  args: { config: { tools: ['save_item'], exclude_tools: ['read_resource'] } },
+  render: (args) => (
+    <div className="w-full max-w-[90rem]">
+      <EditableToolOutputs {...args} />
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('combobox', { name: 'Tool to include' })).toBeVisible();
+    await expect(canvas.getByRole('combobox', { name: 'Tool to exclude' })).toBeVisible();
+  }
+};
+
+export const AddSeveralTools: Story = {
+  args: {
+    toolSuggestions: { ...toolSuggestions, availableTools: null, canLoadTools: false }
+  },
+  render: (args) => <EditableToolOutputs {...args} />,
+  play: async ({ args, canvas, userEvent }) => {
+    const input = canvas.getByLabelText('Tool to include');
+    await userEvent.type(input, 'save_item{Enter}');
+    await userEvent.type(input, 'whoami{Enter}');
+    await expect(canvas.getByText('save_item')).toBeVisible();
+    await expect(canvas.getByText('whoami')).toBeVisible();
+    await expect(canvas.queryByText('save_itemwhoami')).toBeNull();
+    await expect(args.onChange).toHaveBeenLastCalledWith({
+      tool_outputs: { tools: ['save_item', 'whoami'] }
+    });
+  }
+};
+
+export const SelectAndRemoveTools: Story = {
+  render: (args) => <EditableToolOutputs {...args} />,
+  play: async ({ args, canvas, userEvent }) => {
+    const include = canvas.getByRole('combobox', { name: 'Tool to include' });
+    await userEvent.type(include, 'save');
+    await expect(include).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    await expect(include).toHaveValue('save_item');
+    await userEvent.click(canvas.getByRole('button', { name: 'Add tool to include' }));
+    await expect(canvas.getByText('save_item')).toBeVisible();
+
+    const exclude = canvas.getByRole('combobox', { name: 'Tool to exclude' });
+    await userEvent.type(exclude, 'read');
+    await expect(exclude).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.keyboard('{ArrowDown}{Enter}{Enter}');
+    await expect(canvas.getByText('read_resource')).toBeVisible();
+    await expect(args.onChange).toHaveBeenLastCalledWith({
+      tool_outputs: { tools: ['save_item'], exclude_tools: ['read_resource'] }
+    });
+
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Remove save_item from included tools' })
     );
-    await expect(canvas.getByLabelText('Exclude tools, one per line')).toHaveValue('read_resource');
+    await expect(canvas.getByText('All tools are included by default.')).toBeVisible();
+    await expect(args.onChange).toHaveBeenLastCalledWith({
+      tool_outputs: { tools: [], exclude_tools: ['read_resource'] }
+    });
   }
 };
 
@@ -38,14 +121,15 @@ export const Disabled: Story = {
   args: { enabled: false },
   play: async ({ canvas }) => {
     await expect(canvas.getByLabelText('Include tool outputs')).not.toBeChecked();
-    await expect(canvas.queryByLabelText('Tool names, one per line')).toBeNull();
+    await expect(canvas.queryByLabelText('Tool to include')).toBeNull();
   }
 };
 
 export const ReadOnly: Story = {
-  args: { disabled: true },
+  args: { disabled: true, config: { tools: ['save_item'] } },
   play: async ({ canvas }) => {
     await expect(canvas.getByLabelText('Include tool outputs')).toBeDisabled();
-    await expect(canvas.getByLabelText('Tool names, one per line')).toBeDisabled();
+    await expect(canvas.queryByLabelText('Tool to include')).toBeNull();
+    await expect(canvas.getByText('save_item')).toBeVisible();
   }
 };

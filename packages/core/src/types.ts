@@ -690,6 +690,8 @@ export interface AgentJudgeContext {
     unavailable?: boolean;
   }>;
   tool_outputs_incomplete?: boolean;
+  /** 'checks': entries are only for checks that select them, so the shared context hides them. */
+  tool_outputs_scope?: 'checks';
   tool_outputs_omitted?: number[];
 }
 

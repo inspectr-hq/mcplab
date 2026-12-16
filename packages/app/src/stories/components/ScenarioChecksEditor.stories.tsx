@@ -113,6 +113,14 @@ export const WithToolOutputContext: Story = {
   args: {
     scenario: {
       ...triageScenario,
+      evalRules: [
+        ...triageScenario.evalRules,
+        {
+          type: 'agent_check',
+          label: 'Reports the saved id',
+          prompt: 'The answer gives the saved id.'
+        }
+      ],
       agentContext: {
         include_tool_outputs: true,
         tool_outputs: { tools: ['save_item', 'whoami'] }
@@ -121,9 +129,10 @@ export const WithToolOutputContext: Story = {
   },
   play: async ({ canvas }) => {
     await expect(canvas.getByLabelText('Include tool outputs')).toBeChecked();
-    await expect(canvas.getByLabelText('Tool names, one per line')).toHaveValue(
-      'save_item\nwhoami'
-    );
+    await expect(canvas.getByRole('combobox', { name: 'Tool to include' })).toBeVisible();
+    await expect(canvas.getByRole('combobox', { name: 'Tool to exclude' })).toBeVisible();
+    await expect(canvas.getByText('save_item')).toBeVisible();
+    await expect(canvas.getByText('whoami')).toBeVisible();
   }
 };
 

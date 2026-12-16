@@ -860,7 +860,7 @@ describe('evaluateScenarioWithAgentChecks', () => {
         agent_assertions: [{ label: 'Check', prompt: 'Check result.' }],
         agent_context: {
           include_tool_outputs: true,
-          tool_outputs: { max_chars_total: 80, max_chars_per_output: 100 }
+          tool_outputs: { max_chars_total: 160, max_chars_per_output: 100 }
         }
       },
       {
@@ -875,6 +875,68 @@ describe('evaluateScenarioWithAgentChecks', () => {
     expect(outputs.map((entry) => entry.tool)).toContain('save');
     expect(outputs.map((entry) => entry.tool)).not.toContain('read');
     expect(judgeAgentAssertions.mock.calls[0][0].context.tool_outputs_omitted).toEqual([1]);
+  });
+
+  it('selects per-check tool outputs before serializing or budgeting', async () => {
+    const judgeAgentAssertions = vi
+      .fn()
+      .mockResolvedValue([{ label: 'Check', pass: true, reason: 'ok' }]);
+    await evaluateScenarioWithAgentChecks(
+      'answer',
+      ['read', 'save'],
+      {
+        agent_assertions: [
+          { label: 'Check', prompt: 'Check save.', context: { tool_outputs: ['save'] } }
+        ],
+        agent_context: { tool_outputs: { max_chars_total: 256 } }
+      },
+      {
+        judgeAgentAssertions,
+        toolCalls: [
+          { name: 'read', arguments: {}, result: { secret: 'x'.repeat(240) } },
+          { name: 'save', arguments: {}, result: { id: 'one' } }
+        ]
+      }
+    );
+    const context = judgeAgentAssertions.mock.calls[0][0].context;
+    expect(context.tool_outputs.map((entry) => entry.tool)).toEqual(['save']);
+    expect(context.tool_outputs_omitted).toBeUndefined();
+    expect(JSON.stringify(context)).not.toContain('secret');
+  });
+
+  it('keeps the whole output section within both character limits', async () => {
+    const judgeAgentAssertions = vi
+      .fn()
+      .mockResolvedValue([{ label: 'Check', pass: true, reason: 'ok' }]);
+    const run = async (limits: { max_chars_per_output?: number; max_chars_total?: number }) => {
+      judgeAgentAssertions.mockClear();
+      await evaluateScenarioWithAgentChecks(
+        'answer',
+        ['save'],
+        {
+          agent_assertions: [{ label: 'Check', prompt: 'Check result.' }],
+          agent_context: { include_tool_outputs: true, tool_outputs: limits }
+        },
+        {
+          judgeAgentAssertions,
+          toolCalls: Array.from({ length: 12 }, () => ({
+            name: 'save',
+            arguments: {},
+            result: { value: 'y'.repeat(200) }
+          }))
+        }
+      );
+      return judgeAgentAssertions.mock.calls[0][0].context;
+    };
+    const perOutput = await run({ max_chars_per_output: 10 });
+    expect(perOutput.tool_outputs.every((entry) => entry.output.length <= 10)).toBe(true);
+    const total = await run({ max_chars_total: 128 });
+    const section = JSON.stringify({
+      tool_outputs: total.tool_outputs,
+      ...(total.tool_outputs_omitted ? { tool_outputs_omitted: total.tool_outputs_omitted } : {})
+    });
+    expect(section.length).toBeLessThanOrEqual(128);
+    expect(total.tool_outputs_incomplete).toBe(true);
   });
 
   it('marks a judge check inconclusive when it cannot verify missing output', async () => {

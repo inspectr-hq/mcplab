@@ -1,4 +1,5 @@
-import type { ServerComparisonMetadata } from '@inspectr/mcplab-core';
+import type { AgentContext, ServerComparisonMetadata } from '@inspectr/mcplab-core';
+export type { AgentContext } from '@inspectr/mcplab-core';
 export { DEFAULT_AGENT_TOOL_OUTPUT_LIMITS } from '@inspectr/mcplab-core';
 export {
   discoverMcpCatalogSkills,

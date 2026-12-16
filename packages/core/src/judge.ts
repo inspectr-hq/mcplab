@@ -12,9 +12,13 @@ export function buildJudgeBatchPayload(
   assertions: AgentAssertion[],
   context?: AgentJudgeContext
 ) {
+  const { tool_outputs_scope: scope, ...rest } = context ?? {};
+  // Per-check outputs go only to the checks that select them, never into the shared context.
+  if (scope === 'checks') delete rest.tool_outputs;
+  const sharedContext = context ? rest : undefined;
   return {
     final_answer: finalText,
-    ...(context && Object.keys(context).length > 0 ? { context } : {}),
+    ...(sharedContext && Object.keys(sharedContext).length > 0 ? { context: sharedContext } : {}),
     checks: assertions.map((assertion, index) => ({
       id: `agent-check-${index + 1}`,
       label: assertion.label,

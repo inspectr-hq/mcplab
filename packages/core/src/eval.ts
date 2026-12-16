@@ -217,9 +217,15 @@ export async function evaluateScenarioWithAgentChecks(
     const hasPerCheckToolOutputs = agentAssertions.some(
       (assertion) => assertion.context?.tool_outputs
     );
+    const perCheckTools = new Set(
+      agentAssertions.flatMap((assertion) => assertion.context?.tool_outputs ?? [])
+    );
     const outputContext =
       cfg?.include_tool_outputs || hasPerCheckToolOutputs
-        ? buildToolOutputContext(options.toolCalls ?? [], cfg ?? {})
+        ? buildToolOutputContext(options.toolCalls ?? [], cfg ?? {}, {
+            scenarioWide: cfg?.include_tool_outputs === true,
+            perCheckTools
+          })
         : undefined;
     const builtContext: AgentJudgeContext =
       cfg || hasPerCheckToolOutputs
@@ -241,6 +247,7 @@ export async function evaluateScenarioWithAgentChecks(
             ...(cfg?.include_tool_outputs || hasPerCheckToolOutputs
               ? {
                   tool_outputs: outputContext?.entries ?? [],
+                  ...(cfg?.include_tool_outputs ? {} : { tool_outputs_scope: 'checks' as const }),
                   ...(outputContext?.omitted_calls.length
                     ? { tool_outputs_omitted: outputContext.omitted_calls }
                     : {}),
@@ -303,7 +310,8 @@ export async function evaluateScenarioWithAgentChecks(
 
 function buildToolOutputContext(
   toolCalls: ToolCall[],
-  cfg: NonNullable<EvalRules['agent_context']>
+  cfg: NonNullable<EvalRules['agent_context']>,
+  selection: { scenarioWide: boolean; perCheckTools: Set<string> }
 ) {
   const config = cfg.tool_outputs ?? {};
   const allowlist = config.tools?.length ? new Set(config.tools) : undefined;
@@ -311,9 +319,14 @@ function buildToolOutputContext(
   const perOutputLimit =
     config.max_chars_per_output ?? DEFAULT_AGENT_TOOL_OUTPUT_LIMITS.maxCharsPerOutput;
   const totalLimit = config.max_chars_total ?? DEFAULT_AGENT_TOOL_OUTPUT_LIMITS.maxCharsTotal;
+  const isSelected = (call: ToolCall) => {
+    if (config.include_errors === 'never' && call.is_error) return false;
+    if (denylist.has(call.name)) return false;
+    if (selection.perCheckTools.has(call.name)) return true;
+    return selection.scenarioWide && (!allowlist || allowlist.has(call.name));
+  };
   const selected = toolCalls.flatMap((call, index) => {
-    if ((allowlist && !allowlist.has(call.name)) || denylist.has(call.name)) return [];
-    if (config.include_errors === 'never' && call.is_error) return [];
+    if (!isSelected(call)) return [];
     const raw = judgeVisibleToolOutput(
       call.judge_output ?? call.result,
       config.prefer ?? 'structured'
@@ -329,34 +342,49 @@ function buildToolOutputContext(
       }
     ];
   });
+  // The marker counts toward the limit, so a cut output never exceeds max_chars_per_output.
   const budgeted: NonNullable<AgentJudgeContext['tool_outputs']> = selected.map((entry) => {
     const raw = entry.output;
     if (raw === undefined) return { ...entry, unavailable: true };
     return raw.length > perOutputLimit
       ? {
           ...entry,
-          output: `${raw.slice(0, perOutputLimit)}…`,
+          output: `${raw.slice(0, Math.max(0, perOutputLimit - 1))}…`,
           truncated: true,
           original_chars: raw.length
         }
       : entry;
   });
-  const prioritized = [...budgeted].sort((a, b) => {
-    const errorFirst = config.include_errors === 'always' || config.include_errors === undefined;
-    return (errorFirst ? Number(b.is_error) - Number(a.is_error) : 0) || a.index - b.index;
-  });
+  const errorFirst = config.include_errors === 'always' || config.include_errors === undefined;
+  const prioritized = [...budgeted].sort(
+    (a, b) => (errorFirst ? Number(b.is_error) - Number(a.is_error) : 0) || a.index - b.index
+  );
   const kept: typeof prioritized = [];
   const omittedCalls: number[] = [];
   for (const entry of prioritized) {
-    if (JSON.stringify([...kept, entry]).length <= totalLimit) kept.push(entry);
+    if (JSON.stringify(kept.concat(entry)).length <= totalLimit) kept.push(entry);
     else omittedCalls.push(entry.index);
+  }
+  // The omitted-call list is part of what is sent, so it has to fit the budget too.
+  const sectionSize = () =>
+    JSON.stringify({
+      tool_outputs: kept,
+      ...(omittedCalls.length ? { tool_outputs_omitted: omittedCalls } : {})
+    }).length;
+  while (kept.length > 0 && sectionSize() > totalLimit) omittedCalls.push(kept.pop()!.index);
+  let omittedListCut = false;
+  omittedCalls.sort((a, b) => a - b);
+  while (omittedCalls.length > 0 && sectionSize() > totalLimit) {
+    omittedCalls.pop();
+    omittedListCut = true;
   }
   return {
     entries: kept.sort((a, b) => a.index - b.index),
-    omitted_calls: omittedCalls.sort((a, b) => a - b),
+    omitted_calls: omittedCalls,
     incomplete:
       kept.length === 0 ||
       omittedCalls.length > 0 ||
+      omittedListCut ||
       budgeted.some((entry) => entry.unavailable || entry.truncated)
   };
 }
