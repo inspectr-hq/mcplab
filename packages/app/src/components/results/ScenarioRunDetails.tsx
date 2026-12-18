@@ -23,6 +23,7 @@ import {
   TooltipProvider,
   TooltipTrigger
 } from '@/components/ui/tooltip';
+import { resourceRowInfoByItemId } from '@/lib/conversation-resource';
 import type { EvalConfig as UiEvalConfig, ScenarioResult } from '@/types/eval';
 
 export type ScenarioRun = ScenarioResult['runs'][number];
@@ -504,6 +505,7 @@ export function ScenarioConversationSection({
   onAskAssistant?: () => void;
   showCollapsedHint?: boolean;
 }) {
+  const resourceRows = resourceRowInfoByItemId(run.conversation);
   return (
     <ScenarioSection
       open={open}
@@ -534,6 +536,7 @@ export function ScenarioConversationSection({
               key={item.id}
               item={item}
               fallbackUserPrompt={scenarioDefinition?.prompt}
+              resource={resourceRows.get(item.id)}
             />
           ))
         )}

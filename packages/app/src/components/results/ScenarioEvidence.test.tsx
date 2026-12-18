@@ -19,4 +19,26 @@ describe('ToolEventRow', () => {
     const showContent = screen.getByRole('button', { name: 'Show content' });
     expect(showRaw.compareDocumentPosition(showContent)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
+
+  it('offers Format JSON for a JSON tool call too, but not for plain text', () => {
+    const { rerender } = render(
+      <ToolEventRow
+        variant="call"
+        title="Tool call · search"
+        text='{"query":"a"}'
+        copyLabel="tool call search"
+      />
+    );
+    expect(screen.getByRole('button', { name: 'Format JSON' })).toBeInTheDocument();
+
+    rerender(
+      <ToolEventRow
+        variant="call"
+        title="Tool call · search"
+        text="not json"
+        copyLabel="tool call search"
+      />
+    );
+    expect(screen.queryByRole('button', { name: 'Format JSON' })).not.toBeInTheDocument();
+  });
 });
