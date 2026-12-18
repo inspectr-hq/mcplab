@@ -1,5 +1,12 @@
 # @inspectr/mcplab
 
+## 1.38.1
+
+### Patch Changes
+
+- feat: display resource/skill in conversation trace
+- feat: improve tool call JSON data in conversation trace
+
 ## 1.38.0
 
 ### Minor Changes
