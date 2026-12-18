@@ -1,41 +1,60 @@
 import { useState } from 'react';
-import { Bot, CheckCircle2, Wrench, User, XCircle } from 'lucide-react';
+import { ArrowUpRight, Bot, BookOpen, CheckCircle2, Wrench, User, XCircle } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { CopyButton } from '@/components/CopyButton';
 import { Button } from '@/components/ui/button';
 import { MarkdownContent } from '@/components/MarkdownContent';
 import { formatTokenCount } from '@/lib/format-duration';
+import { resourceKindLabel, type ResourceRowInfo } from '@/lib/conversation-resource';
 import type { ConversationItem } from '@/types/eval';
 
 export function ConversationRow({
   item,
-  fallbackUserPrompt
+  fallbackUserPrompt,
+  resource,
+  tokenPrefix = ''
 }: {
   item: ConversationItem;
   fallbackUserPrompt?: string;
+  /** Text before the token count in a tool row title, e.g. `estimated `. */
+  tokenPrefix?: string;
+  /** Set when the row is a resource or skill read; it gets its own title and style. */
+  resource?: ResourceRowInfo;
 }) {
+  const resourceTitle = resource ? `${resourceKindLabel(resource.kind)} · ${resource.label}` : '';
   if (item.kind === 'tool_call') {
-    const tokenSuffix = formatEstimatedTokenSuffix(item, 'input');
+    const tokenSuffix = formatEstimatedTokenSuffix(item, 'input', tokenPrefix);
     return (
       <ToolEventRow
         variant="call"
-        title={`Tool call · ${item.toolName || 'unknown'}${tokenSuffix}`}
+        tone={resource ? 'resource' : undefined}
+        icon={resource ? <ArrowUpRight className="h-3.5 w-3.5" /> : undefined}
+        title={
+          resource
+            ? `${resourceTitle} · request${tokenSuffix}`
+            : `Tool call · ${item.toolName || 'unknown'}${tokenSuffix}`
+        }
         text={item.text}
         copyLabel={`tool call ${item.toolName || 'unknown'}`}
       />
     );
   }
   if (item.kind === 'tool_result') {
-    const tokenSuffix = formatEstimatedTokenSuffix(item, 'output');
+    const tokenSuffix = formatEstimatedTokenSuffix(item, 'output', tokenPrefix);
     const statusIcon = item.ok ? (
-      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-300" />
+      resource ? (
+        <BookOpen className="h-3.5 w-3.5" />
+      ) : (
+        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-300" />
+      )
     ) : (
       <XCircle className="h-3.5 w-3.5 text-rose-700 dark:text-rose-300" />
     );
     return (
       <ToolEventRow
         variant={item.ok ? 'result_ok' : 'result_error'}
-        title={`Tool result · ${item.toolName || 'unknown'} · ${item.ok ? 'ok' : 'error'}${
+        tone={resource ? 'resource' : undefined}
+        title={`${resource ? resourceTitle : `Tool result · ${item.toolName || 'unknown'}`} · ${item.ok ? 'ok' : 'error'}${
           typeof item.durationMs === 'number' ? ` · ${item.durationMs}ms` : ''
         }${tokenSuffix}`}
         text={item.text}
@@ -57,13 +76,15 @@ export function ConversationRow({
   const label = isUser ? 'User prompt' : item.kind === 'assistant_final' ? 'Agent final' : 'Agent';
   const Icon = isUser ? User : Bot;
   return (
-    <div className={`flex items-start gap-2 text-xs ${isUser ? 'justify-end' : 'justify-start'}`}>
+    <div className={`flex min-w-0 items-start gap-2 text-xs ${isUser ? 'justify-end' : 'justify-start'}`}>
       {!isUser && (
         <div className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
           <Icon className="h-3 w-3" />
         </div>
       )}
-      <div className={`max-w-[90%] rounded-md p-2 ${isUser ? 'bg-primary/10' : 'bg-muted/50'}`}>
+      <div
+        className={`min-w-0 max-w-[90%] rounded-md p-2 [overflow-wrap:anywhere] ${isUser ? 'bg-primary/10' : 'bg-muted/50'}`}
+      >
         <div className="mb-1 flex items-center justify-between gap-2">
           <p
             className={`text-[11px] font-semibold text-muted-foreground ${isUser ? 'text-right' : ''}`}
@@ -87,11 +108,15 @@ export function ConversationRow({
   );
 }
 
-function formatEstimatedTokenSuffix(item: ConversationItem, mode: 'input' | 'output'): string {
+function formatEstimatedTokenSuffix(
+  item: ConversationItem,
+  mode: 'input' | 'output',
+  prefix: string
+): string {
   const value =
     mode === 'input' ? item.estimatedTokens?.inputTokens : item.estimatedTokens?.outputTokens;
   if (typeof value !== 'number') return '';
-  return ` · ${formatTokenCount(value)} tokens`;
+  return ` · ${prefix}${formatTokenCount(value)} tokens`;
 }
 
 function normalizeConversationText(text: string, kind: ConversationItem['kind']): string {
@@ -111,9 +136,12 @@ export function ToolEventRow({
   title,
   text,
   icon,
-  copyLabel
+  copyLabel,
+  tone
 }: {
   variant: 'call' | 'result_ok' | 'result_error';
+  /** `resource` colors a resource or skill read violet and renders its non-JSON result as markdown. */
+  tone?: 'resource';
   title: string;
   text: string;
   icon?: React.ReactNode;
@@ -121,21 +149,29 @@ export function ToolEventRow({
 }) {
   const [open, setOpen] = useState(false);
   const [jsonFormatted, setJsonFormatted] = useState(false);
-  const formattedJson = variant === 'call' ? null : tryFormatJson(text);
+  const formattedJson = tryFormatJson(text);
+  // Resource and skill reads share one color (violet) for the request and an ok result.
+  const resourceStyle = 'border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300';
   const styleByVariant = {
-    call: 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300',
-    result_ok: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+    call:
+      tone === 'resource'
+        ? resourceStyle
+        : 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300',
+    result_ok:
+      tone === 'resource'
+        ? resourceStyle
+        : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
     result_error: 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
   } as const;
 
   return (
-    <Collapsible open={open} onOpenChange={setOpen}>
-      <div className={`rounded-md border p-2 text-xs ${styleByVariant[variant]}`}>
+    <Collapsible open={open} onOpenChange={setOpen} className="min-w-0">
+      <div className={`min-w-0 max-w-full rounded-md border p-2 text-xs ${styleByVariant[variant]}`}>
         <div className="flex items-center gap-2">
           <CollapsibleTrigger asChild>
             <button
               type="button"
-              className="flex min-w-0 flex-1 items-center gap-1.5 text-left font-mono text-[11px]"
+              className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-sm text-left font-mono text-[11px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {icon ?? <Wrench className="h-3.5 w-3.5" />}
               <span className="truncate">{title}</span>
@@ -154,18 +190,28 @@ export function ToolEventRow({
             </Button>
           )}
           <CollapsibleTrigger asChild>
-            <button type="button" className="shrink-0 cursor-pointer text-[11px] font-semibold">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 shrink-0 cursor-pointer px-2 text-[11px] font-semibold"
+            >
               {open ? 'Hide content' : 'Show content'}
-            </button>
+            </Button>
           </CollapsibleTrigger>
           <CopyButton text={text} label={copyLabel} iconOnly />
         </div>
         <CollapsibleContent>
-          {jsonFormatted && formattedJson !== null ? (
-            <pre className="mt-2 overflow-x-auto font-mono text-foreground">{formattedJson}</pre>
-          ) : (
-            <p className="mt-2 font-mono whitespace-pre-wrap text-foreground">{text}</p>
-          )}
+          {/* Content can be one huge unbroken string: wrap it and scroll instead of widening the row. */}
+          <div className="mt-2 max-h-96 overflow-auto rounded-md border bg-background p-2 text-foreground [overflow-wrap:anywhere]">
+            {jsonFormatted && formattedJson !== null ? (
+              <pre className="font-mono whitespace-pre-wrap">{formattedJson}</pre>
+            ) : tone === 'resource' && variant === 'result_ok' && formattedJson === null ? (
+              <MarkdownContent text={text} className="text-xs" />
+            ) : (
+              <p className="font-mono whitespace-pre-wrap">{text}</p>
+            )}
+          </div>
         </CollapsibleContent>
       </div>
     </Collapsible>
@@ -194,7 +240,7 @@ export function ExpandableText({
   const display = expanded || !isLong ? text : `${text.slice(0, maxLength)}...`;
 
   return (
-    <div>
+    <div className="min-w-0 [overflow-wrap:anywhere]">
       <MarkdownContent text={display} className={className} />
       {isLong && (
         <button
