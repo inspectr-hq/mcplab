@@ -76,7 +76,9 @@ export function ConversationRow({
   const label = isUser ? 'User prompt' : item.kind === 'assistant_final' ? 'Agent final' : 'Agent';
   const Icon = isUser ? User : Bot;
   return (
-    <div className={`flex min-w-0 items-start gap-2 text-xs ${isUser ? 'justify-end' : 'justify-start'}`}>
+    <div
+      className={`flex min-w-0 items-start gap-2 text-xs ${isUser ? 'justify-end' : 'justify-start'}`}
+    >
       {!isUser && (
         <div className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
           <Icon className="h-3 w-3" />
@@ -151,7 +153,8 @@ export function ToolEventRow({
   const [jsonFormatted, setJsonFormatted] = useState(false);
   const formattedJson = tryFormatJson(text);
   // Resource and skill reads share one color (violet) for the request and an ok result.
-  const resourceStyle = 'border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300';
+  const resourceStyle =
+    'border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300';
   const styleByVariant = {
     call:
       tone === 'resource'
@@ -166,7 +169,9 @@ export function ToolEventRow({
 
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="min-w-0">
-      <div className={`min-w-0 max-w-full rounded-md border p-2 text-xs ${styleByVariant[variant]}`}>
+      <div
+        className={`min-w-0 max-w-full rounded-md border p-2 text-xs ${styleByVariant[variant]}`}
+      >
         <div className="flex items-center gap-2">
           <CollapsibleTrigger asChild>
             <button

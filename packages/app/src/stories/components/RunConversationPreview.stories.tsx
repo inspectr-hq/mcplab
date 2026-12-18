@@ -62,7 +62,9 @@ const run: ScenarioRun = {
       toolName: 'search_tags',
       ok: true,
       durationMs: 704,
-      text: JSON.stringify({ hits: [{ name: 'R101.TEMP', description: 'Reactor 101 temperature' }] }),
+      text: JSON.stringify({
+        hits: [{ name: 'R101.TEMP', description: 'Reactor 101 temperature' }]
+      }),
       estimatedTokens: { inputTokens: null, outputTokens: 60, totalTokens: 60 }
     },
     {
@@ -142,8 +144,21 @@ export const LongUnbrokenContent: Story = {
       finalAnswer: blob,
       conversation: [
         run.conversation[0],
-        { id: 'call-blob', kind: 'tool_call', toolName: 'search_tags', text: JSON.stringify({ query: blob }) },
-        { id: 'result-blob', kind: 'tool_result', toolName: 'search_tags', ok: true, durationMs: 300, text: blob },        {
+        {
+          id: 'call-blob',
+          kind: 'tool_call',
+          toolName: 'search_tags',
+          text: JSON.stringify({ query: blob })
+        },
+        {
+          id: 'result-blob',
+          kind: 'tool_result',
+          toolName: 'search_tags',
+          ok: true,
+          durationMs: 300,
+          text: blob
+        },
+        {
           id: 'result-json',
           kind: 'tool_result',
           toolName: 'search_tags',
@@ -156,9 +171,19 @@ export const LongUnbrokenContent: Story = {
           id: 'call-skill',
           kind: 'tool_call',
           toolName: 'read_mcp_resource',
-          text: JSON.stringify({ server: 'trendminer', uri: 'skill://trendminer/tag-search/SKILL.md' })
+          text: JSON.stringify({
+            server: 'trendminer',
+            uri: 'skill://trendminer/tag-search/SKILL.md'
+          })
         },
-        { id: 'result-skill', kind: 'tool_result', toolName: 'read_mcp_resource', ok: true, durationMs: 90, text: `# Tag search\n\n${blob}` }
+        {
+          id: 'result-skill',
+          kind: 'tool_result',
+          toolName: 'read_mcp_resource',
+          ok: true,
+          durationMs: 90,
+          text: `# Tag search\n\n${blob}`
+        }
       ]
     }
   },
