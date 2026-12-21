@@ -409,6 +409,11 @@ run_defaults:
 
 Add your LLM Agent API keys to `.env` for each provider you want to use:
 
+MCPLab also reads `mcplab/.env` as a fallback for variables missing from the
+process environment and the project root `.env`. For `app --libraries-dir`, the
+fallback file is located in the specified directory. Keep files containing secrets
+out of version control.
+
 **Anthropic (Claude models):**
 ```env
 # -----------------------------------------------------------------------------
