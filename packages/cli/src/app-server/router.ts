@@ -1,5 +1,4 @@
-import dotenv from 'dotenv';
-dotenv.config();
+import { loadEnvironment } from '../environment.js';
 import {
   existsSync,
   mkdirSync,
@@ -171,9 +170,6 @@ const { cliVersion: pkgVersion, mcpServerPackageVersion: mcpServerPkgVersion } =
   getAppServerVersionInfo();
 
 export async function startAppServer(options: AppServerOptions) {
-  // Re-read .env before each connection so new/changed vars are picked up,
-  // but do NOT override vars already set by the environment (CI, runtime, etc.)
-  McpClientManager.onBeforeConnect = () => dotenv.config();
   const workspaceRoot = process.cwd();
   const settings: AppSettings = {
     workspaceRoot,
@@ -183,6 +179,9 @@ export async function startAppServer(options: AppServerOptions) {
     librariesDir: resolve(options.librariesDir),
     defaultQueueWorkers: 1
   };
+  loadEnvironment(settings.librariesDir, workspaceRoot);
+  // Refresh missing variables before each connection without overriding existing values.
+  McpClientManager.onBeforeConnect = () => loadEnvironment(settings.librariesDir, workspaceRoot);
   mkdirSync(settings.evalsDir, { recursive: true });
   mkdirSync(settings.runsDir, { recursive: true });
   const recoveredRuns = recoverJournalSnapshots(settings.runsDir);
@@ -570,7 +569,10 @@ export async function startAppServer(options: AppServerOptions) {
             hostHeader: req.headers.host
           });
         }
-        if (body.librariesDir) oauthSessionManager.setLibrariesDir(settings.librariesDir);
+        if (body.librariesDir) {
+          loadEnvironment(settings.librariesDir, workspaceRoot);
+          oauthSessionManager.setLibrariesDir(settings.librariesDir);
+        }
         asJson(res, 200, { ...settings, ...getEvaluationTracingSettings() });
         return;
       }

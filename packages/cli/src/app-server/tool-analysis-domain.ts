@@ -819,9 +819,9 @@ export async function runToolAnalysisJob(params: {
         }
       });
 
-      const toolReports: ToolAnalysisToolReport[] = new Array(selectedTools.length);
-      const perToolFindings: ToolAnalysisFinding[][] = new Array(selectedTools.length);
-      const perToolSkipped: boolean[] = new Array(selectedTools.length).fill(false);
+      const toolReports: ToolAnalysisToolReport[] = [];
+      const perToolFindings: ToolAnalysisFinding[][] = [];
+      const perToolSkipped = Array.from({ length: selectedTools.length }, () => false);
       const analyzeToolAtIndex = async (toolIndex: number) => {
         const toolCtx = selectedTools[toolIndex];
         if (job.abortController.signal.aborted) throw new Error('Tool analysis aborted by user');

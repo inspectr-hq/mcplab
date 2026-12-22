@@ -54,6 +54,7 @@ import {
 import type { ResultSource } from './results/types.js';
 import { getContext } from './results/context.js';
 import { printCliBanner } from './cli-branding.js';
+import { loadEnvironment } from './environment.js';
 
 const pkgVersion = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   ?.version as string;
@@ -652,6 +653,7 @@ program
       if (Number.isNaN(port) || port <= 0) {
         throw new Error('Port must be a positive number');
       }
+      loadEnvironment(resolvedAppOptions.librariesDir);
       printCliBanner();
       // Load the app router only when the user starts the app, keeping CLI commands lightweight.
       const { startAppServer } = await import('./app-server/index.js');
@@ -672,6 +674,9 @@ program
     }
   });
 
+program.hook('preAction', (_command, actionCommand) => {
+  if (actionCommand.name() !== 'app') loadEnvironment();
+});
 program.parse();
 
 function openBrowserUrl(url: string): void {
