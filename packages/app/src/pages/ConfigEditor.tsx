@@ -1285,20 +1285,20 @@ const ConfigEditor = () => {
                                 />
                               </div>
                               {entry.agent.provider === 'anthropic' && (
-                                  <PromptCacheSettings
-                                    value={entry.agent.promptCache}
-                                    onChange={(promptCache) => {
-                                      const current = entry.agent;
-                                      if (current.type === 'browser') return;
-                                      const nextEntries = [...agentEntries];
-                                      nextEntries[index] = {
-                                        kind: 'inline',
-                                        agent: { ...current, promptCache }
-                                      };
-                                      setAgentEntries(nextEntries);
-                                    }}
-                                  />
-                                )}
+                                <PromptCacheSettings
+                                  value={entry.agent.promptCache}
+                                  onChange={(promptCache) => {
+                                    const current = entry.agent;
+                                    if (current.type === 'browser') return;
+                                    const nextEntries = [...agentEntries];
+                                    nextEntries[index] = {
+                                      kind: 'inline',
+                                      agent: { ...current, promptCache }
+                                    };
+                                    setAgentEntries(nextEntries);
+                                  }}
+                                />
+                              )}
                             </div>
                           )}
                       </div>
