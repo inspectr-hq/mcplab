@@ -288,7 +288,7 @@ const makeRelatedResult = (
   answer: string,
   toolCalls: EvalResult['scenarios'][number]['runs'][number]['toolCalls'],
   duration: number,
-  agent = demoAgent
+  agent: EvalConfig['agents'][number] = demoAgent
 ): EvalResult => {
   const baseScenario = demoResult.scenarios[0];
   const baseRun = baseScenario.runs[0];
