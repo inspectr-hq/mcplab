@@ -33,3 +33,38 @@ it('shows reported cache counts including zero and hides unavailable metrics', (
   expect(screen.getByText('Read tokens').nextElementSibling).toHaveTextContent('0');
   expect(screen.getByText('Write tokens').nextElementSibling).toHaveTextContent('8');
 });
+
+it('hides unavailable or unsupported caching and displays reported zero activity', () => {
+  const { rerender } = render(<PromptCacheUsage availability="unavailable" />);
+  expect(screen.queryByText('Prompt cache')).not.toBeInTheDocument();
+  rerender(
+    <PromptCacheUsage
+      availability="unsupported"
+      usage={{ inputTokens: 10, outputTokens: 2, totalTokens: 12, cacheReadTokens: 0 }}
+    />
+  );
+  expect(screen.queryByText('Prompt cache')).not.toBeInTheDocument();
+  rerender(
+    <PromptCacheUsage
+      usage={{
+        inputTokens: 10,
+        outputTokens: 2,
+        totalTokens: 12,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0
+      }}
+    />
+  );
+  expect(screen.getByText('No cache activity')).toBeInTheDocument();
+});
+
+it('omits missing cache metrics while retaining reported zero counts', () => {
+  render(
+    <PromptCacheUsage
+      usage={{ inputTokens: 500, outputTokens: 50, totalTokens: 550, cacheReadTokens: 0 }}
+    />
+  );
+  expect(screen.getByText('Read tokens').nextElementSibling).toHaveTextContent('0');
+  expect(screen.queryByText('Write tokens')).not.toBeInTheDocument();
+  expect(screen.queryByText('n/a')).not.toBeInTheDocument();
+});

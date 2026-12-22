@@ -1036,8 +1036,6 @@ const ResultDetail = () => {
             />
           </div>
 
-          <PromptCacheUsage usage={displayAssistantTokenUsage} />
-
           <div className="grid gap-4 lg:grid-cols-4">
             <OutcomeCard
               title="Runs Pass / Fail"
@@ -1166,6 +1164,8 @@ const ResultDetail = () => {
               )}
             </CardContent>
           </Card>
+
+          <PromptCacheUsage usage={displayAssistantTokenUsage} />
         </div>
 
         {assistantOpen && (

@@ -34,5 +34,39 @@ export const NoCacheHits: Story = {
       cacheReadTokens: 0,
       cacheWriteTokens: 0
     }
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('No cache activity')).toBeVisible();
+  }
+};
+
+export const UsageUnavailable: Story = {
+  args: { availability: 'unavailable' },
+  parameters: {
+    docs: { description: { story: 'The block is hidden when usage is unavailable.' } }
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole('heading', { name: 'Prompt cache' })).not.toBeInTheDocument();
+  }
+};
+
+export const ModelUnsupported: Story = {
+  args: { availability: 'unsupported' },
+  parameters: {
+    docs: { description: { story: 'The block is hidden for confirmed unsupported models.' } }
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole('heading', { name: 'Prompt cache' })).not.toBeInTheDocument();
+  }
+};
+
+export const NoHitsWriteCountUnavailable: Story = {
+  args: {
+    usage: { inputTokens: 500, outputTokens: 50, totalTokens: 550, cacheReadTokens: 0 }
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Read tokens')).toBeVisible();
+    await expect(canvas.queryByText('Write tokens')).not.toBeInTheDocument();
+    await expect(canvas.queryByText('n/a')).not.toBeInTheDocument();
   }
 };
