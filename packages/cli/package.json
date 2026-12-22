@@ -61,6 +61,6 @@
     "yaml": "^2.8.4"
   },
   "optionalDependencies": {
-    "@inspectr/inspectr": "^1.9.3"
+    "@inspectr/inspectr": "^2.0.0"
   }
 }

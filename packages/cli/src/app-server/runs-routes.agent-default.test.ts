@@ -74,9 +74,9 @@ describe('workspace default evaluation agent', () => {
       agentSnapshot: { workspace: libraryAgents.workspace }
     });
     libraryAgents.workspace.model = 'changed-later';
-    expect((enqueueRun.mock.calls[0]?.[0] as any).agentSnapshot.workspace.model).toBe(
-      'workspace-model'
-    );
+    expect(enqueueRun.mock.calls[0]?.[0]).toMatchObject({
+      agentSnapshot: { workspace: { model: 'workspace-model' } }
+    });
   });
   it('preserves declared agents and supports explicit library overrides', async () => {
     const declared = await request({ declared: true, defaultName: 'workspace' });
