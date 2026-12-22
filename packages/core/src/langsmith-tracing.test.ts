@@ -35,6 +35,37 @@ function makeFactory() {
 }
 
 describe('createLangSmithTraceExporter', () => {
+  it('maps cache usage to LangSmith token details', async () => {
+    const { factory, runs } = makeFactory();
+    const exporter = createLangSmithTraceExporter(
+      { LANGSMITH_TRACING: 'true', LANGSMITH_API_KEY: 'test' },
+      factory
+    );
+    const root = exporter.startScenario({});
+    await root.startLlm({ turn: 0, inputs: {} }).end({
+      outputs: {
+        usage_metadata: {
+          input_tokens: 110,
+          output_tokens: 5,
+          total_tokens: 115,
+          cache_read_tokens: 80,
+          cache_write_tokens: 20
+        }
+      }
+    });
+    const usageMetadata = {
+      input_tokens: 110,
+      output_tokens: 5,
+      total_tokens: 115,
+      input_token_details: { cache_read: 80, cache_creation: 20 }
+    };
+    expect(runs[1].end).toHaveBeenCalledWith(
+      { usage_metadata: usageMetadata },
+      undefined,
+      undefined,
+      { usage_metadata: usageMetadata }
+    );
+  });
   it('maps the complete MCPLab conversation to LangSmith messages', () => {
     const traceMessages: TraceMessage[] = [
       {

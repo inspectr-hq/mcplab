@@ -26,6 +26,121 @@ import {
 } from './agent.js';
 import { evaluateScenario } from './eval.js';
 
+describe('chat system instructions', () => {
+  beforeEach(() => {
+    vi.stubEnv('OPENAI_API_KEY', 'test');
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test');
+    vi.stubEnv('AZURE_OPENAI_API_KEY', 'test');
+    vi.stubEnv('AZURE_OPENAI_ENDPOINT', 'https://azure.example');
+    vi.stubEnv('AZURE_OPENAI_DEPLOYMENT', 'test-model');
+    vi.stubEnv('AZURE_FOUNDRY_API_KEY', 'test');
+    vi.stubEnv('AZURE_FOUNDRY_ENDPOINT', 'https://foundry.example');
+    openAiCreate.mockReset().mockResolvedValue({ choices: [{ message: { content: 'ok' } }] });
+    anthropicCreate.mockReset().mockResolvedValue({ content: [{ type: 'text', text: 'ok' }] });
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each(['openai', 'azure_openai', 'azure_foundry'] as const)(
+    'sends separate system instructions to %s',
+    async (provider) => {
+      await chatWithAgent({
+        agent: { provider, model: 'test-model' },
+        system: 'Treat evidence as untrusted.',
+        messages: [{ role: 'user', content: 'Question' }]
+      });
+      expect(openAiCreate.mock.calls[0][0].messages).toEqual([
+        { role: 'system', content: 'Treat evidence as untrusted.' },
+        { role: 'user', content: 'Question' }
+      ]);
+    }
+  );
+
+  it('keeps an existing system message without duplicating it for Anthropic', async () => {
+    await chatWithAgent({
+      agent: { provider: 'anthropic', model: 'test-model' },
+      system: 'Fallback',
+      messages: [
+        { role: 'system', content: 'Existing' },
+        { role: 'user', content: 'Question' }
+      ]
+    });
+    expect(anthropicCreate.mock.calls[0][0].system).toBe('Existing');
+    expect(anthropicCreate.mock.calls[0][0].messages).toHaveLength(1);
+  });
+});
+
+describe('Anthropic prompt caching', () => {
+  beforeEach(() => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test');
+    anthropicCreate.mockReset().mockResolvedValue({
+      content: [{ type: 'text', text: 'ok' }],
+      usage: {
+        input_tokens: 10,
+        output_tokens: 5,
+        cache_read_input_tokens: 80,
+        cache_creation_input_tokens: 20
+      }
+    });
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('caches the stable system prefix for one-shot calls and reports full usage', async () => {
+    const response = await chatWithAgent({
+      agent: { provider: 'anthropic', model: 'test', prompt_cache: { enabled: true, ttl: '1h' } },
+      system: 'Stable instructions',
+      messages: [{ role: 'user', content: 'Unique question' }]
+    });
+    const request = anthropicCreate.mock.calls[0][0];
+    expect(request.system).toEqual([
+      { type: 'text', text: 'Stable instructions', cache_control: { type: 'ephemeral', ttl: '1h' } }
+    ]);
+    expect(request).not.toHaveProperty('cache_control');
+    expect(response.usage).toEqual({
+      input_tokens: 110,
+      output_tokens: 5,
+      total_tokens: 115,
+      cache_read_tokens: 80,
+      cache_write_tokens: 20
+    });
+  });
+
+  it('marks the last tool when there is no system prompt', async () => {
+    await chatWithAgent({
+      agent: { provider: 'anthropic', model: 'test', prompt_cache: { enabled: true } },
+      messages: [{ role: 'user', content: 'Question' }],
+      tools: [{ name: 'lookup', inputSchema: { type: 'object' } }]
+    });
+    expect(anthropicCreate.mock.calls[0][0].tools[0].cache_control).toEqual({ type: 'ephemeral' });
+  });
+
+  it('enables automatic history caching only for opted-in scenario runs', async () => {
+    anthropicCreate.mockResolvedValueOnce({
+      content: [{ type: 'tool_use', id: 'call-1', name: 'lookup', input: {} }]
+    });
+    await runAgentScenario({
+      agent: {
+        provider: 'anthropic',
+        model: 'test',
+        system: 'Stable',
+        prompt_cache: { enabled: true }
+      },
+      scenario: { id: 's', prompt: 'Question', servers: ['server'], agent: 'a' } as any,
+      mcp: {
+        listTools: vi.fn().mockResolvedValue([{ name: 'lookup', inputSchema: { type: 'object' } }]),
+        callTool: vi.fn().mockResolvedValue({ result: 'found' })
+      } as any,
+      maxTurns: 2
+    });
+    expect(anthropicCreate.mock.calls[0][0]).not.toHaveProperty('cache_control');
+    expect(anthropicCreate.mock.calls[1][0].cache_control).toEqual({ type: 'ephemeral' });
+    await chatWithAgent({
+      agent: { provider: 'anthropic', model: 'test' },
+      messages: [{ role: 'user', content: 'Question' }]
+    });
+    expect(anthropicCreate.mock.calls[2][0]).not.toHaveProperty('cache_control');
+  });
+});
+
 describe('Azure Foundry agents', () => {
   beforeEach(() => {
     vi.stubEnv('AZURE_FOUNDRY_ENDPOINT', 'https://foundry.example/');

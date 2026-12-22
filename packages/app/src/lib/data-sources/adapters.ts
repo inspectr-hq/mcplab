@@ -4,7 +4,7 @@ import {
   scenarioExecutionKey,
   serverComparisonMetadata
 } from './types';
-import type { ResourceConstraints, SkillConstraints } from './types';
+import type { ResourceConstraints, ScenarioRunTraceMessage, SkillConstraints } from './types';
 import type {
   AgentContext,
   AgentConfig,
@@ -90,7 +90,8 @@ function fromCoreAgent(id: string, agent: CoreAgentConfig): AgentConfig {
     ...withOptionalTemperature(agent.temperature),
     maxTokens: agent.max_tokens ?? 2048,
     maxTurns: agent.max_turns,
-    systemPrompt: agent.system
+    systemPrompt: agent.system,
+    ...(agent.prompt_cache ? { promptCache: agent.prompt_cache } : {})
   };
 }
 
@@ -114,7 +115,10 @@ export function toCoreAgent(agent: AgentConfig): CoreAgentConfig & { id?: string
     ...withOptionalTemperature(agent.temperature),
     max_tokens: agent.maxTokens,
     max_turns: agent.maxTurns,
-    system: agent.systemPrompt
+    system: agent.systemPrompt,
+    ...(agent.provider === 'anthropic' && agent.promptCache
+      ? { prompt_cache: agent.promptCache }
+      : {})
   };
 }
 
@@ -1156,21 +1160,22 @@ function stringifySafe(value: unknown): string {
 
 function addTraceUsage(
   accumulator: TokenAccumulator,
-  usage?: { input_tokens?: number; output_tokens?: number; total_tokens?: number }
+  usage?: ScenarioRunTraceMessage['usage']
 ): void {
   if (!usage) return;
-  if (typeof usage.input_tokens === 'number') {
-    accumulator.input += usage.input_tokens;
-    accumulator.hasInput = true;
-  }
-  if (typeof usage.output_tokens === 'number') {
-    accumulator.output += usage.output_tokens;
-    accumulator.hasOutput = true;
-  }
-  if (typeof usage.total_tokens === 'number') {
-    accumulator.total += usage.total_tokens;
-    accumulator.hasTotal = true;
-  }
+  addTokenUsage(accumulator, {
+    inputTokens: usage.input_tokens ?? null,
+    outputTokens: usage.output_tokens ?? null,
+    totalTokens: usage.total_tokens ?? null,
+    cacheReadTokens: usage.cache_read_tokens,
+    cacheWriteTokens: usage.cache_write_tokens
+  });
+}
+
+function fromLlmUsage(usage: ScenarioRunTraceMessage['usage']): TokenUsage | null {
+  const accumulator = createTokenAccumulator();
+  addTraceUsage(accumulator, usage);
+  return toTokenUsage(accumulator);
 }
 
 function splitInteger(value: number | undefined, parts: number): Array<number | undefined> {
@@ -1330,7 +1335,7 @@ export function fromCoreResultsJson(
         error: run.error,
         stopReason: run.stop_reason,
         toolCalls: toToolCallsFromRecord(run, record),
-        assistantTokenUsage: tokenUsage.assistant,
+        assistantTokenUsage: tokenUsage.assistant ?? fromLlmUsage(run.llm_usage),
         toolTokenUsage: tokenUsage.tool,
         toolTokenUsageByTool: tokenUsage.perTool,
         finalAnswer: run.final_text,
@@ -1474,7 +1479,7 @@ export function fromCoreScenarioRunPreview(
     error: run.error,
     stopReason: run.stop_reason,
     toolCalls: toToolCallsFromRecord(run, traceRecord ?? undefined),
-    assistantTokenUsage: tokenUsage.assistant,
+    assistantTokenUsage: tokenUsage.assistant ?? fromLlmUsage(run.llm_usage),
     toolTokenUsage: tokenUsage.tool,
     toolTokenUsageByTool: tokenUsage.perTool,
     finalAnswer: run.final_text,

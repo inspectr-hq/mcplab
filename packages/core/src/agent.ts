@@ -34,6 +34,7 @@ import {
 } from './scenario-resource-actions.js';
 import { isAbortError, throwIfAborted } from './abort.js';
 import type { ScenarioTraceSpan } from './langsmith-tracing.js';
+import { anthropicTokenUsage, openAiTokenUsage } from './llm-usage.js';
 
 export interface AgentRunResult {
   finalText: string;
@@ -41,6 +42,7 @@ export interface AgentRunResult {
   availableToolNames: string[];
   toolCalls: ToolCall[];
   toolDurationsMs: number[];
+  llmDurationMs: number;
   /** Resource lists and reads, through MCPLab resource actions or server resource tools. */
   resourceAccesses: ResourceAccess[];
   traceMessages: TraceMessage[];
@@ -106,6 +108,8 @@ interface AdapterOptions {
   system?: string;
   signal?: AbortSignal;
   responseFormat?: JsonSchemaResponseFormat;
+  promptCache?: LlmAgentConfig['prompt_cache'];
+  cacheHistory?: boolean;
 }
 
 function toLangSmithMessage(message: LlmMessage) {
@@ -304,6 +308,7 @@ export async function runAgentScenario(params: {
   const toolCalls: ToolCall[] = [];
   const toolDurationsMs: number[] = [];
   const resourceAccesses: ResourceAccess[] = [];
+  let llmDurationMs = 0;
   let finalText = '';
   const maxTurns = params.maxTurns ?? 30;
   const emitProgress = async (event: AgentRunProgressEvent): Promise<void> => {
@@ -338,13 +343,17 @@ export async function runAgentScenario(params: {
     });
     let response: LlmResponse;
     try {
+      const requestStarted = performance.now();
       response = await adapter.chat(messages, tools, {
         model: agent.model,
         temperature: agent.temperature,
         max_tokens: agent.max_tokens,
         system: agent.system,
+        promptCache: agent.prompt_cache,
+        cacheHistory: turn > 0,
         signal: params.signal
       });
+      llmDurationMs += performance.now() - requestStarted;
       await llmSpan?.end({
         outputs: {
           messages: [toLangSmithResponseMessage(response)],
@@ -572,14 +581,14 @@ export async function runAgentScenario(params: {
       continue;
     }
 
-    if (response.content) {
-      finalText = response.content;
+    if (response.content || response.usage) {
+      finalText = response.content ?? '';
       finalAnswerTurn = turn;
       traceMessages.push({
         role: 'assistant',
         ts: new Date().toISOString(),
         usage: toTraceUsage(response.usage),
-        content: [{ type: 'text', text: truncate(finalText, 4000) }]
+        content: finalText ? [{ type: 'text', text: truncate(finalText, 4000) }] : []
       });
     }
     break;
@@ -599,6 +608,7 @@ export async function runAgentScenario(params: {
     availableToolNames: mcpTools.map((tool) => tool.name),
     toolCalls,
     toolDurationsMs,
+    llmDurationMs: Math.round(llmDurationMs),
     resourceAccesses,
     traceMessages,
     traceStartedAt,
@@ -628,12 +638,18 @@ export async function chatWithAgent(params: {
   const { agent, messages } = params;
   if (!isLlmAgent(agent)) throw new Error('Browser agents cannot be used for LLM chat.');
   const tools = params.tools ?? [];
+  const system = params.system ?? agent.system;
+  const withSystem =
+    system && !messages.some((message) => message.role === 'system')
+      ? [{ role: 'system' as const, content: system }, ...messages]
+      : messages;
   const adapter = createAdapter(agent);
-  return adapter.chat(messages, tools, {
+  return adapter.chat(withSystem, tools, {
     model: agent.model,
     temperature: agent.temperature,
     max_tokens: agent.max_tokens,
-    system: params.system ?? agent.system,
+    system,
+    promptCache: agent.prompt_cache,
     signal: params.signal,
     responseFormat: params.responseFormat
   });
@@ -703,13 +719,7 @@ class OpenAiAdapter implements LlmAdapter {
       content: message?.content ?? '',
       tool_calls: toolCalls.length > 0 ? toolCalls : undefined,
       raw: response,
-      usage: response.usage
-        ? {
-            input_tokens: response.usage.prompt_tokens,
-            output_tokens: response.usage.completion_tokens,
-            total_tokens: response.usage.total_tokens
-          }
-        : undefined
+      usage: response.usage ? openAiTokenUsage(response.usage) : undefined
     };
   }
 }
@@ -808,13 +818,7 @@ class AzureChatAdapter implements LlmAdapter {
       content: message?.content ?? '',
       tool_calls: toolCalls.length > 0 ? toolCalls : undefined,
       raw: response,
-      usage: response.usage
-        ? {
-            input_tokens: response.usage.prompt_tokens,
-            output_tokens: response.usage.completion_tokens,
-            total_tokens: response.usage.total_tokens
-          }
-        : undefined
+      usage: response.usage ? openAiTokenUsage(response.usage) : undefined
     };
   }
 }
@@ -834,6 +838,17 @@ class AnthropicAdapter implements LlmAdapter {
   ): Promise<LlmResponse> {
     const system = messages.find((msg) => msg.role === 'system')?.content ?? options.system;
     const anthroMessages = toAnthropicMessages(messages);
+    const cacheControl = options.promptCache?.enabled
+      ? {
+          type: 'ephemeral' as const,
+          ...(options.promptCache.ttl ? { ttl: options.promptCache.ttl } : {})
+        }
+      : undefined;
+    const anthroTools = tools.map(toAnthropicTool);
+    if (cacheControl && !system && anthroTools.length) {
+      const last = anthroTools.length - 1;
+      anthroTools[last] = { ...anthroTools[last], cache_control: cacheControl };
+    }
 
     const response = await explainRejectedTemperature(options, () =>
       this.createWithModelFallback(
@@ -841,9 +856,13 @@ class AnthropicAdapter implements LlmAdapter {
         {
           temperature: options.temperature,
           max_tokens: options.max_tokens ?? DEFAULT_ANTHROPIC_MAX_TOKENS,
-          system,
+          system:
+            cacheControl && system
+              ? [{ type: 'text', text: system, cache_control: cacheControl }]
+              : system,
           messages: anthroMessages,
-          tools: tools.length > 0 ? (tools.map(toAnthropicTool) as any) : undefined,
+          tools: anthroTools.length > 0 ? anthroTools : undefined,
+          ...(cacheControl && options.cacheHistory ? { cache_control: cacheControl } : {}),
           // output_config is an Anthropic-side structured-output field. It is not part of the
           // stable MessageCreateParams type, so it is injected via object spread. If the model
           // or API version does not honour it, the constraint is silently dropped and JSON
@@ -881,17 +900,7 @@ class AnthropicAdapter implements LlmAdapter {
       content: textContent,
       tool_calls: toolCalls.length > 0 ? toolCalls : undefined,
       raw: response,
-      usage: response.usage
-        ? {
-            input_tokens: response.usage.input_tokens,
-            output_tokens: response.usage.output_tokens,
-            total_tokens:
-              typeof response.usage.input_tokens === 'number' &&
-              typeof response.usage.output_tokens === 'number'
-                ? response.usage.input_tokens + response.usage.output_tokens
-                : undefined
-          }
-        : undefined
+      usage: response.usage ? anthropicTokenUsage(response.usage) : undefined
     };
   }
 
@@ -1071,11 +1080,11 @@ function toOpenAiMessage(message: LlmMessage) {
   };
 }
 
-function toAnthropicTool(tool: ToolDef) {
+function toAnthropicTool(tool: ToolDef): Anthropic.Messages.Tool {
   return {
     name: tool.name,
     description: tool.description ?? '',
-    input_schema: ensureJsonSchema(tool.inputSchema)
+    input_schema: ensureJsonSchema(tool.inputSchema) as Anthropic.Messages.Tool['input_schema']
   };
 }
 
@@ -1166,11 +1175,7 @@ function toTraceUsage(usage?: LlmResponse['usage']): TraceMessageUsage | undefin
   ) {
     return undefined;
   }
-  return {
-    input_tokens: usage.input_tokens,
-    output_tokens: usage.output_tokens,
-    total_tokens: usage.total_tokens
-  };
+  return usage;
 }
 
 function stringifySafe(value: unknown): string {

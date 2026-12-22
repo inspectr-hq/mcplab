@@ -95,4 +95,31 @@ describe('Langfuse tracing', () => {
     expect(sdk.spans[1].attributes['langfuse.observation.usage_details']).toBeUndefined();
     expect(sdk.spans[0].parentSpanContext?.spanId).toBe(sdk.spans[2].spanContext().spanId);
   });
+
+  it('exports non-overlapping cache usage buckets', async () => {
+    const exporter = createLangfuseTraceExporter(env);
+    const root = exporter.startScenario({});
+    await root.startLlm({ turn: 0, inputs: {} }).end({
+      outputs: {
+        usage_metadata: {
+          input_tokens: 110,
+          output_tokens: 5,
+          total_tokens: 115,
+          cache_read_tokens: 80,
+          cache_write_tokens: 20
+        }
+      }
+    });
+    await root.end({});
+    await exporter.flush();
+    expect(
+      JSON.parse(String(sdk.spans[0].attributes['langfuse.observation.usage_details']))
+    ).toEqual({
+      input: 10,
+      output: 5,
+      total: 115,
+      input_cached_tokens: 80,
+      input_cache_write: 20
+    });
+  });
 });

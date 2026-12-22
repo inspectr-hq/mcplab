@@ -1,5 +1,6 @@
 import { Client, RunTree, type RunTreeConfig } from 'langsmith';
-import type { TraceMessage, TraceMessageContentBlock } from './types.js';
+import type { LlmTokenUsage, TraceMessage, TraceMessageContentBlock } from './types.js';
+import { toLangSmithUsage } from './llm-usage.js';
 
 type Environment = Record<string, string | undefined>;
 type Values = Record<string, unknown>;
@@ -11,7 +12,7 @@ export interface LangSmithRun {
   client?: {
     getProjectUrl(options: { projectName?: string; projectId?: string }): Promise<string>;
   };
-  end(outputs?: Values, error?: string): Promise<void>;
+  end(outputs?: Values, error?: string, endTime?: number, metadata?: Values): Promise<void>;
   postRun(excludeChildRuns?: boolean): Promise<void>;
   createChild(config: RunTreeConfig): LangSmithRun;
 }
@@ -120,9 +121,17 @@ function warn(error: unknown): void {
   );
 }
 
-function safeEnd(run: LangSmithRun, values: { outputs?: Values; error?: string }): Promise<void> {
+function safeEnd(
+  run: LangSmithRun,
+  values: { outputs?: Values; error?: string },
+  metadata?: Values
+): Promise<void> {
   return Promise.resolve()
-    .then(() => run.end(values.outputs, values.error))
+    .then(() =>
+      metadata
+        ? run.end(values.outputs, values.error, undefined, metadata)
+        : run.end(values.outputs, values.error)
+    )
     .catch((error) => warn(error));
 }
 
@@ -194,7 +203,7 @@ function createEnabledExporter(env: Environment, factory: LangSmithRunFactory): 
                 serialized: { name: 'mcplab-llm' }
               });
               runsByRoot.get(root)?.push(child);
-              return spanFromRun(child);
+              return spanFromRun(child, true);
             } catch (error) {
               warn(error);
               return noopSpan;
@@ -263,8 +272,22 @@ async function resolveProjectUrl(
   }
 }
 
-function spanFromRun(run: LangSmithRun): TraceSpan {
-  return { end: (values) => safeEnd(run, values) };
+function spanFromRun(run: LangSmithRun, generation = false): TraceSpan {
+  return {
+    end: (values) => {
+      const usage = values.outputs?.usage_metadata;
+      if (!generation || !usage || typeof usage !== 'object') return safeEnd(run, values);
+      const usageMetadata = toLangSmithUsage(usage as LlmTokenUsage);
+      return safeEnd(
+        run,
+        {
+          ...values,
+          outputs: { ...values.outputs, usage_metadata: usageMetadata }
+        },
+        { usage_metadata: usageMetadata }
+      );
+    }
+  };
 }
 
 export function createLangSmithTraceExporter(

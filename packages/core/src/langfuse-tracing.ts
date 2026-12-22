@@ -3,8 +3,9 @@ import { LangfuseClient } from '@langfuse/client';
 import { trace, ROOT_CONTEXT } from '@opentelemetry/api';
 import { BasicTracerProvider } from '@opentelemetry/sdk-trace-base';
 import type { ScenarioTraceSpan, TraceExporter, TraceSpan } from './langsmith-tracing.js';
+import type { LlmTokenUsage } from './types.js';
+import { toLangfuseUsage } from './llm-usage.js';
 
-type Values = Record<string, unknown>;
 type Environment = Record<string, string | undefined>;
 const noop: TraceSpan = { end: async () => undefined };
 const noopScenario: ScenarioTraceSpan = { ...noop, startLlm: () => noop, startTool: () => noop };
@@ -57,14 +58,7 @@ function createEnabledExporter(env: Environment): TraceExporter {
         otel.setAttribute('langfuse.observation.output', JSON.stringify(values.outputs));
       const usage = values.outputs?.usage_metadata;
       if (generation && usage && typeof usage === 'object') {
-        const counts = usage as Record<string, unknown>;
-        const details = Object.fromEntries(
-          [
-            ['input', counts.input_tokens],
-            ['output', counts.output_tokens],
-            ['total', counts.total_tokens]
-          ].filter(([, value]) => typeof value === 'number' && Number.isFinite(value) && value >= 0)
-        );
+        const details = toLangfuseUsage(usage as LlmTokenUsage);
         if (Object.keys(details).length)
           otel.setAttribute('langfuse.observation.usage_details', JSON.stringify(details));
       }

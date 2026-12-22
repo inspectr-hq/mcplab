@@ -7,7 +7,8 @@ import type {
   ExecutionSource,
   RoverAgentProvider,
   RunOutcome,
-  AgentContext
+  AgentContext,
+  CoreLlmAgentConfig
 } from '@/lib/data-sources/types';
 export type { AgentContext } from '@/lib/data-sources/types';
 export {
@@ -81,6 +82,7 @@ export interface LlmAgentConfig {
   maxTokens: number;
   maxTurns?: number;
   systemPrompt?: string;
+  promptCache?: CoreLlmAgentConfig['prompt_cache'];
 }
 
 export interface BrowserAgentConfig {
@@ -215,6 +217,8 @@ export interface TokenUsage {
   inputTokens: number | null;
   outputTokens: number | null;
   totalTokens: number | null;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
 }
 
 export interface ScenarioRun {

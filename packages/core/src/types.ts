@@ -513,6 +513,7 @@ export interface LlmAgentConfig {
   max_tokens?: number;
   max_turns?: number;
   system?: string;
+  prompt_cache?: { enabled: boolean; ttl?: '5m' | '1h' };
 }
 
 export interface AgentConnectionTestResult {
@@ -887,18 +888,21 @@ export interface LlmResponse {
   content?: string;
   tool_calls?: ToolCall[];
   raw?: unknown;
-  usage?: {
-    input_tokens?: number;
-    output_tokens?: number;
-    total_tokens?: number;
-  };
+  usage?: LlmTokenUsage;
 }
 
-export interface TraceMessageUsage {
+export interface LlmTokenUsage {
+  /** Full input count, including cache reads and writes. */
   input_tokens?: number;
   output_tokens?: number;
   total_tokens?: number;
+  cache_read_tokens?: number;
+  cache_write_tokens?: number;
+  cache_write_5m_tokens?: number;
+  cache_write_1h_tokens?: number;
 }
+
+export type TraceMessageUsage = LlmTokenUsage;
 
 export interface EstimatedTokens {
   input: number;
@@ -957,6 +961,7 @@ export interface ScenarioRunTraceRecord extends ServerVariantResult {
   metrics?: {
     tool_call_count: number;
     total_tool_duration_ms: number;
+    llm_duration_ms?: number;
   };
 }
 
@@ -991,6 +996,9 @@ export interface ScenarioRunResult {
   tool_usage: Record<string, number>;
   tool_durations_ms: number[];
   run_duration_ms?: number;
+  llm_usage?: LlmTokenUsage;
+  llm_duration_ms?: number;
+  prompt_cache_hit_rate?: number;
   final_text: string;
   extracted: Record<string, string | number | boolean | null>;
 }
