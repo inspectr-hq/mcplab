@@ -7,6 +7,8 @@ export type TokenAccumulator = {
   hasInput: boolean;
   hasOutput: boolean;
   hasTotal: boolean;
+  cacheRead?: number;
+  cacheWrite?: number;
 };
 
 export function createTokenAccumulator(): TokenAccumulator {
@@ -34,6 +36,10 @@ export function addTokenUsage(accumulator: TokenAccumulator, usage?: TokenUsage 
     accumulator.total += usage.totalTokens;
     accumulator.hasTotal = true;
   }
+  if (typeof usage.cacheReadTokens === 'number')
+    accumulator.cacheRead = (accumulator.cacheRead ?? 0) + usage.cacheReadTokens;
+  if (typeof usage.cacheWriteTokens === 'number')
+    accumulator.cacheWrite = (accumulator.cacheWrite ?? 0) + usage.cacheWriteTokens;
 }
 
 export function toTokenUsage(accumulator: TokenAccumulator): TokenUsage | null {
@@ -41,7 +47,9 @@ export function toTokenUsage(accumulator: TokenAccumulator): TokenUsage | null {
   return {
     inputTokens: accumulator.hasInput ? accumulator.input : null,
     outputTokens: accumulator.hasOutput ? accumulator.output : null,
-    totalTokens: accumulator.hasTotal ? accumulator.total : null
+    totalTokens: accumulator.hasTotal ? accumulator.total : null,
+    ...(accumulator.cacheRead !== undefined ? { cacheReadTokens: accumulator.cacheRead } : {}),
+    ...(accumulator.cacheWrite !== undefined ? { cacheWriteTokens: accumulator.cacheWrite } : {})
   };
 }
 

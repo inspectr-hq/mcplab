@@ -14,6 +14,7 @@ import { formatCheckStatusLabel, buildCheckItems } from '@/lib/check-presentatio
 import { formatTokenCount } from '@/lib/format-duration';
 import { ConversationRow, ExpandableText } from '@/components/results/ScenarioEvidence';
 import { EvalRuleLabel } from '@/components/results/EvalRuleLabel';
+import { PromptCacheUsage } from '@/components/PromptCacheUsage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -579,6 +580,7 @@ export function ScenarioRunSections({
 }) {
   return (
     <>
+      <PromptCacheUsage usage={run.assistantTokenUsage} />
       <ScenarioFailureReasons
         run={run}
         open={collapsibleFailures ? isOpen('failures') : undefined}

@@ -244,7 +244,21 @@ agents:
     temperature: 0
     max_tokens: 2048
     system: "You are a helpful assistant."
+    prompt_cache:
+      enabled: true
+      ttl: 5m
 ```
+
+`prompt_cache` is optional and currently applies to Anthropic agents. The default
+TTL is `5m`; `1h` is also supported and has a higher cache write price. MCPLab
+marks the stable system or tool prefix and enables automatic history caching for
+scenario runs. Short prefixes may not qualify. Cache reads and writes are recorded
+in trace usage when reported by the provider. See
+[Anthropic prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching).
+
+Scenario results include `llm_usage`, `llm_duration_ms` and, when all requests
+report cache reads, `prompt_cache_hit_rate`. The rate is cached input tokens divided
+by full input tokens. These fields cover the scenario agent, excluding judge calls.
 
 **OpenAI (ChatGPT):**
 ```yaml

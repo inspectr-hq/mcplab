@@ -5,7 +5,7 @@ const portLastPong = new Map<MessagePort, number>();
 let source: EventSource | null = null;
 let baseUrl = '';
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
-let latestQueueEvent: unknown = null;
+let latestQueueEvent: object | null = null;
 
 const HEARTBEAT_MS = 15_000;
 

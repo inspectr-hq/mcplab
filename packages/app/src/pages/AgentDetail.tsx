@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AgentTypeIcon } from '@/components/AgentTypeIcon';
+import { PromptCacheSettings } from '@/components/PromptCacheSettings';
 import { ArrowLeft, Check, ChevronDown, Loader2, RefreshCw, Wifi, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -778,6 +779,17 @@ const AgentDetail = () => {
                 className="text-xs"
               />
             </div>
+          )}
+
+          {form.type !== 'browser' && form.provider === 'anthropic' && (
+            <PromptCacheSettings
+              value={form.promptCache}
+              onChange={(promptCache) =>
+                setForm((current) =>
+                  current.type === 'browser' ? current : { ...current, promptCache }
+                )
+              }
+            />
           )}
 
           <div className="flex items-center justify-between pt-2">

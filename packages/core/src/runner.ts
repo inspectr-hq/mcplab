@@ -28,6 +28,7 @@ import {
   type TraceExporter
 } from './langsmith-tracing.js';
 import { createLangfuseTraceExporter } from './langfuse-tracing.js';
+import { promptCacheHitRate, sumLlmTokenUsage } from './llm-usage.js';
 
 export interface RunOptions extends WorkspaceEvaluation {
   runsPerScenario: number;
@@ -414,6 +415,14 @@ export async function runAll(
                   })
               : undefined
           });
+          const usages = runResult.traceMessages
+            .filter((message) => message.role === 'assistant')
+            .map((message) => message.usage);
+          const llmUsage = sumLlmTokenUsage(usages);
+          const cacheHitRate = promptCacheHitRate(usages);
+          if (llmUsage) scenarioRun.llm_usage = llmUsage;
+          if (cacheHitRate !== undefined) scenarioRun.prompt_cache_hit_rate = cacheHitRate;
+          scenarioRun.llm_duration_ms = runResult.llmDurationMs;
           runs.push(scenarioRun);
           const traceRecord: ScenarioRunTraceRecord = {
             type: 'scenario_run',
@@ -434,7 +443,8 @@ export async function runAll(
             ),
             metrics: {
               tool_call_count: runResult.toolSequence.length,
-              total_tool_duration_ms: runResult.toolDurationsMs.reduce((sum, ms) => sum + ms, 0)
+              total_tool_duration_ms: runResult.toolDurationsMs.reduce((sum, ms) => sum + ms, 0),
+              llm_duration_ms: runResult.llmDurationMs
             }
           };
           trace.write(traceRecord);

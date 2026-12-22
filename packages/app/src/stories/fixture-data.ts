@@ -288,7 +288,7 @@ const makeRelatedResult = (
   answer: string,
   toolCalls: EvalResult['scenarios'][number]['runs'][number]['toolCalls'],
   duration: number,
-  agent = demoAgent
+  agent: EvalConfig['agents'][number] = demoAgent
 ): EvalResult => {
   const baseScenario = demoResult.scenarios[0];
   const baseRun = baseScenario.runs[0];
@@ -298,6 +298,16 @@ const makeRelatedResult = (
     status: 'passed' as const
   }));
   const checksPassed = checkResults.length;
+  const assistantTokenUsage =
+    agent.provider === 'anthropic'
+      ? {
+          inputTokens: 15000,
+          outputTokens: 1200,
+          totalTokens: 16200,
+          cacheReadTokens: 11000,
+          cacheWriteTokens: 3000
+        }
+      : undefined;
 
   return {
     ...demoResult,
@@ -316,10 +326,12 @@ const makeRelatedResult = (
         agentName: agent.name,
         provider: agent.provider === 'azure' ? 'azure_openai' : agent.provider,
         model: agent.model,
+        assistantTokenUsage,
         runs: [
           {
             ...baseRun,
             requestId: id + ':run1',
+            assistantTokenUsage,
             passed: true,
             toolCalls,
             finalAnswer: answer,

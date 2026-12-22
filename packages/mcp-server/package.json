@@ -48,6 +48,7 @@
   },
   "scripts": {
     "build": "rm -rf dist && tsc -b --force && node ../../scripts/copy-mcp-server-skills.mjs",
+    "prepack": "node ../../scripts/copy-mcp-server-skills.mjs",
     "test": "vitest run"
   },
   "devDependencies": {

@@ -23,6 +23,24 @@ const BASE_CONFIG: EvalConfig = {
   ]
 };
 
+it('normalizes and validates Anthropic prompt cache settings in agent libraries', () => {
+  expect(
+    normalizeLibraryAgents({
+      claude: { provider: 'anthropic', model: 'test', prompt_cache: { enabled: true, ttl: '1h' } }
+    }).claude
+  ).toMatchObject({ prompt_cache: { enabled: true, ttl: '1h' } });
+  expect(() =>
+    normalizeLibraryAgents({
+      gpt: { provider: 'openai', model: 'test', prompt_cache: { enabled: true } }
+    })
+  ).toThrow('prompt_cache');
+  expect(() =>
+    normalizeLibraryAgents({
+      claude: { provider: 'anthropic', model: 'test', prompt_cache: { enabled: true, ttl: '2h' } }
+    })
+  ).toThrow('prompt_cache');
+});
+
 describe('expandConfigForAgents', () => {
   it('preserves declared names separately from the mutable runtime agent pool', () => {
     const root = mkdtempSync(join(tmpdir(), 'mcplab-declared-agents-'));

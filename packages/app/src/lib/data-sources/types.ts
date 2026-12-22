@@ -276,9 +276,10 @@ export interface RunJobEvent {
 }
 
 export type { QueueEntry, QueueResponse };
-export type RunQueueSseEvent =
-  | (RunQueueEvent & { replayed?: boolean })
-  | { type: 'connected' | 'error'; ts: string; payload: Record<string, unknown> };
+export type RunQueueSseEvent = (
+  | RunQueueEvent
+  | { type: 'connected' | 'error'; ts: string; payload: Record<string, unknown> }
+) & { replayed?: boolean };
 
 // Source of truth for mcp field shape: packages/core/src/types.ts HealthMcpConnectionInfo
 export interface WorkspaceHealthResponse {

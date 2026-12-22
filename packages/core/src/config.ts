@@ -727,6 +727,7 @@ function normalizeAgentDefinition(
   ) {
     throw new Error(`LLM agent ${id} has unsupported provider: ${String(raw.provider)}`);
   }
+  const promptCache = normalizePromptCache(raw.prompt_cache, raw.provider, id);
   return {
     name: typeof raw.name === 'string' ? raw.name : undefined,
     provider: raw.provider,
@@ -734,8 +735,29 @@ function normalizeAgentDefinition(
     ...(typeof raw.temperature === 'number' ? { temperature: raw.temperature } : {}),
     ...(typeof raw.max_tokens === 'number' ? { max_tokens: raw.max_tokens } : {}),
     ...(typeof raw.max_turns === 'number' ? { max_turns: raw.max_turns } : {}),
-    ...(typeof raw.system === 'string' ? { system: raw.system } : {})
+    ...(typeof raw.system === 'string' ? { system: raw.system } : {}),
+    ...(promptCache ? { prompt_cache: promptCache } : {})
   };
+}
+
+function normalizePromptCache(
+  value: unknown,
+  provider: unknown,
+  id: string
+): { enabled: boolean; ttl?: '5m' | '1h' } | undefined {
+  if (value === undefined) return undefined;
+  if (provider !== 'anthropic' || !value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(`Agent ${id}: prompt_cache requires an Anthropic agent and an object`);
+  }
+  const { enabled, ttl } = value as Record<string, unknown>;
+  if (
+    Object.keys(value).some((key) => key !== 'enabled' && key !== 'ttl') ||
+    typeof enabled !== 'boolean' ||
+    (ttl !== undefined && ttl !== '5m' && ttl !== '1h')
+  ) {
+    throw new Error(`Agent ${id}: prompt_cache requires enabled and an optional 5m or 1h ttl`);
+  }
+  return { enabled, ...(ttl ? { ttl } : {}) };
 }
 
 export function normalizeLibraryAgents(raw: unknown): Record<string, EvalConfig['agents'][string]> {

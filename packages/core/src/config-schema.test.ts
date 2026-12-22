@@ -14,6 +14,19 @@ it('accepts evaluation configs without top-level agents or servers', () => {
   expect(validate({ scenarios: [] })).toBe(true);
 });
 
+it('validates inline agent cache settings and supported providers', () => {
+  const withAgent = (agent: Record<string, unknown>) =>
+    validate({ agents: [{ id: 'agent', model: 'model', ...agent }], scenarios: [] });
+  expect(withAgent({ provider: 'azure_foundry', max_turns: 4 })).toBe(true);
+  expect(withAgent({ provider: 'anthropic', prompt_cache: { enabled: true, ttl: '1h' } })).toBe(
+    true
+  );
+  expect(withAgent({ provider: 'openai', prompt_cache: { enabled: true } })).toBe(false);
+  expect(withAgent({ provider: 'anthropic', prompt_cache: { enabled: true, ttl: '2h' } })).toBe(
+    false
+  );
+});
+
 it('accepts bounded scenario-wide tool output context', () => {
   expect(
     validate({

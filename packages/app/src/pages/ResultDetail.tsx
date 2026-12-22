@@ -70,6 +70,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import { generateHtmlReport } from '@/lib/generate-html-report';
 import { sumTokenUsages } from '@/lib/token-usage';
+import { PromptCacheUsage } from '@/components/PromptCacheUsage';
 import { formatTokenCount } from '@/lib/format-duration';
 import { useDataSource } from '@/contexts/useDataSource';
 import { useConfigs } from '@/contexts/useConfigs';
@@ -448,6 +449,7 @@ const ResultDetail = () => {
     displayDurationMs,
     displayToolTimeMs,
     displayToolTokenUsage,
+    displayAssistantTokenUsage,
     filteredStoppedRuns
   } = useMemo(() => {
     if (!result) {
@@ -461,6 +463,7 @@ const ResultDetail = () => {
         displayDurationMs: null as number | null,
         displayToolTimeMs: null as number | null,
         displayToolTokenUsage: null,
+        displayAssistantTokenUsage: null,
         filteredStoppedRuns: 0
       };
     }
@@ -507,6 +510,9 @@ const ResultDetail = () => {
       displayDurationMs: totalDuration,
       displayToolTimeMs: totalToolDuration,
       displayToolTokenUsage: sumTokenUsages(scenarios.map((scenario) => scenario.toolTokenUsage)),
+      displayAssistantTokenUsage: sumTokenUsages(
+        scenarios.map((scenario) => scenario.assistantTokenUsage)
+      ),
       filteredStoppedRuns: stoppedRuns
     };
   }, [result, requestedAgentId, requestedVariantId, hasResultFilter]);
@@ -1158,6 +1164,8 @@ const ResultDetail = () => {
               )}
             </CardContent>
           </Card>
+
+          <PromptCacheUsage usage={displayAssistantTokenUsage} />
         </div>
 
         {assistantOpen && (
