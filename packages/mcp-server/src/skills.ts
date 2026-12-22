@@ -37,7 +37,7 @@ export function resolveSkillsDir(): string {
   // Development runs load this module from src/, while production loads the
   // copied resources from dist/. Fall back to the repository skill source.
   const repositorySkills = fileURLToPath(new URL('../../../skills', import.meta.url));
-  return repositorySkills;
+  return existsSync(repositorySkills) ? repositorySkills : bundled;
 }
 
 function parseSkillFrontmatter(skillMdContent: string): {
@@ -123,7 +123,7 @@ export function loadSkills(logger: Pick<Console, 'error'> = console): LoadedSkil
   const skillsRoot = resolveSkillsDir();
   if (!existsSync(skillsRoot)) {
     logger.error(
-      `[mcplab-mcp] skills directory not found at ${skillsRoot}; skipping skill registration`
+      `[mcplab-mcp] skills directory not found at ${skillsRoot}; skipping skill registration. Reinstall the package or set MCPLAB_SKILLS_DIR.`
     );
     return [];
   }
