@@ -1,5 +1,19 @@
 # @inspectr/mcplab-mcp-server
 
+## 1.17.0
+
+### Minor Changes
+
+- feat: add prompt caching and usage tracking
+- feat: support environment variables fallback
+- fix: include MCP skills in clean builds
+
+### Patch Changes
+
+- Updated dependencies
+  - @inspectr/mcplab-core@1.33.0
+  - @inspectr/mcplab-reporting@1.6.2
+
 ## 1.16.0
 
 ### Minor Changes

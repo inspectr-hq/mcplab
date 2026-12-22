@@ -1,5 +1,17 @@
 # @inspectr/mcplab-core
 
+## 1.33.0
+
+### Minor Changes
+
+- feat: add prompt caching and usage tracking
+- feat: support environment variables fallback
+- build: upgrade to TypeScript 7.1
+
+### Patch Changes
+
+- Deliver separate system instructions to OpenAI and Azure chat requests. Semantic judgments, tool analysis, and browser profile learning may produce different results because their instructions now reach the model.
+
 ## 1.32.0
 
 ### Minor Changes

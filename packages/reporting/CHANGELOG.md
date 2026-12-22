@@ -1,5 +1,12 @@
 # @inspectr/mcplab-reporting
 
+## 1.6.2
+
+### Patch Changes
+
+- Updated dependencies
+  - @inspectr/mcplab-core@1.33.0
+
 ## 1.6.1
 
 ### Patch Changes
