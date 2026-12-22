@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AgentTypeIcon } from '@/components/AgentTypeIcon';
+import { PromptCacheSettings } from '@/components/PromptCacheSettings';
 import { useDefaultEvaluationAgent } from '@/hooks/use-default-evaluation-agent';
 import { useLibrariesReady } from '@/hooks/use-libraries-ready';
 import { WorkspaceDefaultAgentNotice } from '@/components/WorkspaceDefaultAgentNotice';
@@ -1283,6 +1284,21 @@ const ConfigEditor = () => {
                                   className="text-xs"
                                 />
                               </div>
+                              {entry.agent.provider === 'anthropic' && (
+                                  <PromptCacheSettings
+                                    value={entry.agent.promptCache}
+                                    onChange={(promptCache) => {
+                                      const current = entry.agent;
+                                      if (current.type === 'browser') return;
+                                      const nextEntries = [...agentEntries];
+                                      nextEntries[index] = {
+                                        kind: 'inline',
+                                        agent: { ...current, promptCache }
+                                      };
+                                      setAgentEntries(nextEntries);
+                                    }}
+                                  />
+                                )}
                             </div>
                           )}
                       </div>

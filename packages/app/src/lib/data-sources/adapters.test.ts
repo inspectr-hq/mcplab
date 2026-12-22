@@ -14,6 +14,20 @@ import type { EvalConfig } from '@/types/eval';
 // (ServerListEntry, ScenarioListEntry) would require verbose type guards in tests.
 type AnyRecord = Record<string, unknown>;
 
+it('round-trips Anthropic prompt cache settings through library YAML', () => {
+  const libraries = fromCoreLibraries({
+    agents: {
+      claude: { provider: 'anthropic', model: 'test', prompt_cache: { enabled: true, ttl: '1h' } }
+    },
+    servers: {},
+    scenarios: []
+  });
+  expect(libraries.agents[0]).toMatchObject({ promptCache: { enabled: true, ttl: '1h' } });
+  expect(toCoreLibraries(libraries).agents.claude).toMatchObject({
+    prompt_cache: { enabled: true, ttl: '1h' }
+  });
+});
+
 it('round-trips Foundry agents without converting them to OpenAI', () => {
   const libraries = fromCoreLibraries({
     agents: { foundry: { provider: 'azure_foundry', model: 'deployment-a', max_tokens: 512 } },
