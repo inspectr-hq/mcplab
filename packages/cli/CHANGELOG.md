@@ -1,5 +1,12 @@
 # @inspectr/mcplab
 
+## 1.39.1
+
+### Patch Changes
+
+- fix: remove dialog slide animations
+- chore: bump dependencies
+
 ## 1.39.0
 
 ### Minor Changes
